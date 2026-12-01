@@ -29,6 +29,7 @@ export function DisclaimerForm({ csrfToken, onAccepted, onCancel }: {
   const [pending, setPending] = useState(false)
   const [error, setError] = useState('')
   const submit = async () => {
+    if (!confirmed || pending) return
     setPending(true)
     setError('')
     try {

@@ -2,9 +2,10 @@
  * Module: tables/TableDetailPage.tsx.
  * Render the tables screen, including user actions, loading states and request feedback.
  */
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { getTable } from './api'
+import type { SeatStatus } from './api'
 import { InvitationPanel } from './InvitationPanel'
 import { SeatPanel } from './SeatPanel'
 import { TableChat } from '../messages/TableChat'
@@ -20,6 +21,11 @@ export function TableDetailPage() {
 function TableRecord({ id }: { id: string }) {
   const [table, setTable] = useState<PokerTable | null>(null)
   const [error, setError] = useState('')
+  const syncTable = useCallback((seat: SeatStatus) => {
+    setTable(current => current ? {
+      ...current, player_count: seat.player_count, status: seat.table_status,
+    } : current)
+  }, [])
   useEffect(/* Synchronize component state with external data and release resources on cleanup. */ () => {
     let active = true
     getTable(id)
@@ -52,6 +58,12 @@ function TableRecord({ id }: { id: string }) {
           <span className="badge">{table.is_public ? "Public" : "Private"} · {table.status}</span>
           <h1>{table.name}</h1>
           <p className="muted">Hosted by {table.host.username}</p>
+          {table.bot_count > 0 && (
+            <p className="notice">
+              Practice table · {table.bot_count} {table.bot_count === 1 ? 'bot' : 'bots'} · {table.bot_difficulty}
+              difficulty. Wallet chips and progression are not affected.
+            </p>
+          )}
           <dl className="summary-list">
             <div>
               <dt>Players</dt>
@@ -76,7 +88,7 @@ function TableRecord({ id }: { id: string }) {
           </dl>
           <Link className="button" to={`/tables/${table.id}/watch`}>Watch table without taking a seat</Link>
           {!table.is_public && <InvitationPanel table={table} />}
-          <SeatPanel table={table} onOccupancy={count => setTable(current => current ? { ...current, player_count: count } : current)} />
+          <SeatPanel table={table} onSync={syncTable} />
           <p className="field-hint">Join this table to play. Players who arrive during a hand are dealt into the next one.</p>
           <TableChat tableId={table.id} />
         </section>

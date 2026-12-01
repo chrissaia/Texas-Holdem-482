@@ -34,10 +34,10 @@ import { StatisticsPage } from "./features/statistics/StatisticsPage";
 import { RulesPage } from "./features/rules/RulesPage";
 import { DisclaimerPage } from "./features/disclaimer/DisclaimerPage";
 import { MessagesPage } from "./features/messages/MessagesPage";
-import { PrivateTablesPage } from "./features/tables/PrivateTablesPage";
 import { SpectatorPage } from "./features/tables/SpectatorPage";
 import { AdminDashboard } from "./features/moderation/AdminDashboard";
 import { GamePage } from "./features/tables/GamePage";
+import { PlayPokerPage } from "./features/tables/PlayPokerPage";
 import "./App.css";
 
 /** Render the app routes interface and its current state. */
@@ -120,6 +120,15 @@ export function AppRoutes() {
             <Route path="/manage-ads" element={<ManageAdsPage key={context?.host?.id ?? "anonymous"} />} />
             <Route path="/settings" element={<SettingsPage />} />
             <Route path="/lobby" element={<LobbyPage accountId={context?.host?.id} />} />
+            <Route path="/play" element={
+              loading ? <p role="status">Checking your account…</p> :
+                error ? <section className="panel">
+                  <p role="alert">{error}</p>
+                  <button className="button" type="button" onClick={refresh}>Try again</button>
+                  <Link className="button" to="/lobby">Browse tables</Link>
+                </section> :
+                <PlayPokerPage key={context?.host?.id ?? "anonymous"} registered={!!context?.host} />
+            } />
             <Route path="/moderation" element={<AdminDashboard key={context?.host?.id ?? "anonymous"} />} />
             <Route path="/friends" element={<FriendsPage />} />
             <Route path="/messages" element={<MessagesPage key={context?.host?.id ?? "anonymous"} />} />
@@ -156,7 +165,7 @@ export function AppRoutes() {
                 />
               }
             />
-            <Route path="/tables/private" element={<PrivateTablesPage key={context?.host?.id ?? "anonymous"} />} />
+            <Route path="/tables/private" element={<LobbyPage view="mine" key={context?.host?.id ?? "anonymous"} />} />
             <Route path="/tables/:id/watch" element={<SpectatorPage key={`${context?.host?.id ?? "anonymous"}:${pathname}`} />} />
             <Route path="/tables/:id/play" element={<GamePage key={`${context?.host?.id ?? "anonymous"}:${pathname}`} />} />
             <Route path="/tables/:id" element={<TableDetailPage key={context?.host?.id ?? "anonymous"} />} />

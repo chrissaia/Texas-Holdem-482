@@ -21,8 +21,9 @@ def private_table(registered_user):
 @pytest.fixture
 def friend(registered_user):
     """Create an active accepted friend with enough chips for the waiting table."""
-    user = get_user_model().objects.create_user(username="invited-friend", chip_balance=1000,
-                                                disclaimer_accepted_at=timezone.now())
+    user = get_user_model().objects.create_user(
+        username="invited-friend", chip_balance=1000, disclaimer_accepted_at=timezone.now()
+    )
     Friendship.objects.create(from_user=registered_user, to_user=user, status="accepted")
     return user
 
@@ -57,6 +58,8 @@ def test_private_creation_is_hidden_and_idempotent_invite_grants_join(private_ta
     assert invited.get(reverse("tables:private")).data["results"][0]["id"] == private_table.pk
     joined = invited.post(url("seat", private_table), {}, format="json")
     assert joined.status_code == 200 and joined.data["chip_balance"] == 900
+    assert invited.get(reverse("tables:current-seat")).data == {"table_id": private_table.pk}
+    assert registered_client.get(reverse("tables:current-seat")).data == {"table_id": None}
     assert registered_client.delete(url("invitations", private_table), {"user_id": friend.pk}, format="json").status_code == 409
     assert invited.delete(url("seat", private_table), {}, format="json").status_code == 200
     assert registered_client.delete(url("invitations", private_table), {"user_id": friend.pk}, format="json").status_code == 200
@@ -109,7 +112,12 @@ def test_spectator_snapshot_is_read_only_and_has_only_public_fields(private_tabl
     response = client.get(url("watch", private_table))
     assert response.status_code == 200 and "no-store" in response["Cache-Control"]
     assert set(response.data) == {"id", "name", "status", "is_public", "host", "max_players", "small_blind", "big_blind", "players", "gameplay_available"}
-    assert response.data["players"] == [{"id": registered_user.pk, "username": registered_user.username, "stack": 100}]
+    assert response.data["players"] == [{
+        "id": registered_user.pk,
+        "username": registered_user.username,
+        "is_bot": False,
+        "stack": 100,
+    }]
     assert response.data["gameplay_available"] is False
     assert client.post(url("watch", private_table), {}, format="json").status_code == 405
     assert client.delete(url("watch", private_table)).status_code == 405

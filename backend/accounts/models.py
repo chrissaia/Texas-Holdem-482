@@ -13,8 +13,8 @@ class User(AbstractUser):
     chip_balance = models.PositiveBigIntegerField(default=0, editable=False)
     starting_chips_granted_at = models.DateTimeField(null=True, blank=True, editable=False)
     daily_chips_claimed_at = models.DateTimeField(null=True, blank=True, editable=False)
-    # S3: when the account accepted the play-money and age disclaimer; null until then.
     disclaimer_accepted_at = models.DateTimeField(null=True, blank=True, editable=False)
+    is_bot = models.BooleanField(default=False, editable=False)
 
     class Meta(AbstractUser.Meta):
         """Declare Django model or serializer metadata for the enclosing class."""
@@ -22,6 +22,10 @@ class User(AbstractUser):
             models.CheckConstraint(
                 condition=Q(chip_balance__lte=9_007_199_254_740_991),
                 name="accounts_balance_js_safe",
+            ),
+            models.CheckConstraint(
+                condition=Q(is_bot=False) | Q(is_active=False),
+                name="accounts_bot_user_inactive",
             ),
             
             models.UniqueConstraint(

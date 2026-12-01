@@ -4,9 +4,9 @@
 {% block content %}
 <p>Clean up the selected tables that are public, empty, and inactive for more than
 {{ minutes }} minutes. Currently playing tables are preserved.</p>
-<p>Each table is checked again immediately before deletion. Occupied, private,
-recently active, and exactly-at-cutoff tables are skipped. Deleted tables cannot
-be restored through this action.</p>
+<p>Each table is checked again before cleanup. Tables with human seats, active hands,
+unsettled cash-outs, invitations, or private access are skipped. Eligible tables
+with history are closed and hidden from the lobby.</p>
 
 <h2>Selected tables</h2>
 <ul>

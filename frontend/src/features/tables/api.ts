@@ -18,11 +18,11 @@ export const getCreationContext = () =>
 export const getTable = (id: string) =>
   request<PokerTable>(`/api/tables/${id}/`)
 /** Post validated table settings with the authenticated form's CSRF token. */
-export const createTable = (input: TableInput, csrfToken: string, privateTable = false) =>
+export const createTable = ({ name, ...input }: TableInput, csrfToken: string, privateTable = false) =>
   request<PokerTable>(privateTable ? '/api/tables/private/' : '/api/tables/', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken },
-    body: JSON.stringify(input),
+    body: JSON.stringify(name.trim() ? { ...input, name: name.trim() } : input),
   })
 
 /** Fetch public tables using the encoded lobby query parameters. */
@@ -31,6 +31,7 @@ export const listTables = (query: string) =>
 
 export type SeatStatus = {
   table_id: number
+  table_status: PokerTable['status']
   player_count: number
   chip_balance: number
   disclaimer_accepted: boolean
@@ -40,6 +41,8 @@ export type SeatStatus = {
   csrf_token: string
 }
 
+export const getCurrentSeat = () =>
+  request<{ table_id: number | null }>('/api/tables/current-seat/')
 export const getSeat = (id: number) => request<SeatStatus>(`/api/tables/${id}/seat/`)
 export const changeSeat = (id: number, method: 'POST' | 'DELETE', token: string) =>
   request<SeatStatus>(`/api/tables/${id}/seat/`, {
@@ -48,8 +51,8 @@ export const changeSeat = (id: number, method: 'POST' | 'DELETE', token: string)
     body: JSON.stringify({}),
   })
 
-export const getGame = (id: string) =>
-  request<GameState>(`/api/tables/${id}/game/`)
+export const getGame = (id: string, afterActionId: number | null = null) =>
+  request<GameState>(`/api/tables/${id}/game/${afterActionId === null ? '' : `?after_action_id=${afterActionId}`}`)
 
 export const gameUpdatesUrl = (id: string) => {
   const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:'

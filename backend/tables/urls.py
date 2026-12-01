@@ -4,7 +4,7 @@ from django.urls import path
 
 from .views import TableListCreateView, TableDetailView, creation_context
 
-from .seating_views import seat
+from .seating_views import current_seat, seat
 from .private_views import private_tables, invitations
 from .spectating import spectator_state
 from .game_views import game_action, game_resume, game_state, game_timeout
@@ -12,6 +12,7 @@ from .game_views import game_action, game_resume, game_state, game_timeout
 app_name = "tables"
 urlpatterns = [
     path("private/", private_tables, name="private"),
+    path("current-seat/", current_seat, name="current-seat"),
     path("<int:pk>/invitations/", invitations, name="invitations"),
     path("<int:pk>/watch/", spectator_state, name="watch"),
     path("<int:pk>/game/action/", game_action, name="game-action"),

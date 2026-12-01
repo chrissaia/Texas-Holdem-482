@@ -11,6 +11,9 @@ import {
 } from './validation'
 
 const input = { ...DEFAULT_TABLE, name: 'Friday poker' }
+test.each(['', '   '])('accepts an optional table name %j', name => {
+  expect(validateTable({ ...input, name })).toEqual({})
+})
 test.each(SEAT_OPTIONS)(
   'accepts %i seats with valid chip settings',
   /* Handle the enclosing callback using the current operation's state. */
@@ -44,5 +47,14 @@ test('rejects invalid seat counts, long names and unaffordable starting stacks',
     name: expect.any(Array),
     max_players: expect.any(Array),
     buy_in: expect.any(Array),
+  })
+})
+
+test('rejects bot counts that consume every seat and unknown difficulties', () => {
+  expect(validateTable({ ...input, max_players: 2, bot_count: 2 })).toMatchObject({
+    bot_count: expect.any(Array),
+  })
+  expect(validateTable({ ...input, bot_count: 1.5 })).toMatchObject({
+    bot_count: expect.any(Array),
   })
 })

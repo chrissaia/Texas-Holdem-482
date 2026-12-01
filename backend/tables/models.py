@@ -10,6 +10,7 @@ from django.utils import timezone
 
 SEAT_OPTIONS = (2, 4, 6, 8, 9)
 MAX_CHIPS = 2_147_483_647
+BOT_DIFFICULTIES = ("easy", "medium", "hard")
 
 
 def chip_field():
@@ -37,6 +38,10 @@ class PokerTable(models.Model):
     minimum_balance = chip_field()
     small_blind = chip_field()
     big_blind = chip_field()
+    bot_count = models.PositiveSmallIntegerField(default=0)
+    bot_difficulty = models.CharField(max_length=8, default="medium", choices=[
+        (difficulty, difficulty.title()) for difficulty in BOT_DIFFICULTIES
+    ])
     player_count = models.PositiveSmallIntegerField(default=0, editable=False)
     status = models.CharField(max_length=10, choices=Status.choices, default=Status.WAITING)
     created_at = models.DateTimeField(default=timezone.now, editable=False)
@@ -59,6 +64,14 @@ class PokerTable(models.Model):
             models.CheckConstraint(condition=Q(buy_in__gte=F("big_blind")), name="table_buy_in_covers_blind"),
             models.CheckConstraint(condition=Q(minimum_balance__gte=F("buy_in")), name="table_balance_covers_buy_in"),
             models.CheckConstraint(condition=Q(player_count__lte=F("max_players")), name="table_occupancy_within_capacity"),
+            models.CheckConstraint(
+                condition=Q(bot_count__lt=F("max_players")),
+                name="table_keeps_human_seat",
+            ),
+            models.CheckConstraint(
+                condition=Q(bot_difficulty__in=BOT_DIFFICULTIES),
+                name="table_valid_bot_difficulty",
+            ),
             models.CheckConstraint(condition=Q(status__in=("waiting", "playing", "closed")), name="table_valid_status"),
         ]
 
@@ -101,6 +114,17 @@ class TableSeat(models.Model):
             models.CheckConstraint(condition=Q(stack__lte=9_007_199_254_740_991),
                                    name="seat_stack_safe_integer"),
         ]
+
+
+class SeatCashOut(models.Model):
+    """Persist a leave request and its final wallet credit for one funded seat."""
+
+    # Keep the original seat key after the seat is released.
+    seat_id = models.PositiveBigIntegerField(primary_key=True)
+    table = models.ForeignKey(PokerTable, on_delete=models.CASCADE)
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    chips_returned = models.PositiveBigIntegerField(null=True, default=None)
+    is_practice = models.BooleanField(default=False)
 
 
 class TableInvitation(models.Model):

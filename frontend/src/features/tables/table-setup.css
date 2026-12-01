@@ -1,0 +1,141 @@
+.table-create-page {
+  display: grid;
+  gap: 16px;
+  max-width: 700px;
+  margin-inline: auto;
+}
+
+.table-create-page .page-intro {
+  margin-bottom: 0;
+}
+
+.table-create-page h1,
+.created-table h2,
+.created-table p {
+  margin: 0;
+}
+
+.table-create-page .table-setup {
+  gap: 20px;
+}
+
+.setup-fields,
+.visibility-picker {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.setup-fields {
+  display: grid;
+  gap: 20px;
+}
+
+.visibility-picker legend {
+  margin-bottom: 8px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.visibility-options {
+  display: inline-flex;
+  gap: 3px;
+  padding: 3px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+}
+
+.visibility-options label {
+  position: relative;
+  cursor: pointer;
+}
+
+.visibility-options input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+
+.visibility-options span {
+  display: block;
+  min-width: 84px;
+  padding: 7px 12px;
+  border-radius: 5px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 650;
+  text-align: center;
+}
+
+.visibility-options input:checked + span {
+  background: var(--accent-soft);
+  color: var(--text);
+}
+
+.visibility-options input:focus-visible + span {
+  outline: 2px solid var(--cyan);
+  outline-offset: 1px;
+}
+
+.setup-grid,
+.setup-blinds {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 14px;
+}
+
+.setup-blinds output {
+  display: flex;
+  align-items: center;
+  min-height: 42px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--panel);
+  color: var(--text);
+  font-family: var(--mono);
+}
+
+.setup-fields .field-hint {
+  margin: 0;
+}
+
+.visibility-picker .field-hint {
+  margin-top: 8px;
+}
+
+.setup-advanced {
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.setup-advanced summary {
+  width: fit-content;
+  color: var(--cyan);
+  font-weight: 600;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.setup-advanced .setup-grid {
+  padding-top: 14px;
+}
+
+.setup-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+@media (max-width: 520px) {
+  .setup-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+}

@@ -61,19 +61,19 @@ Open decisions: the disclaimer text has no version number, so changing it does n
 
 ## S13 public-table creation
 
-Chris owns `backend/tables/` and the table feature UI. The student approved the following rules: names trimmed to 1–80 characters; capacity 2/4/6/8/9; positive whole-chip amounts; big blind exactly twice small blind; buy-in at least big blind; minimum balance at least buy-in. Duplicate names are allowed and IDs distinguish tables. Amounts are limited to 2,147,483,647 for PostgreSQL integer storage; the small blind is at most 1,073,741,823 so its double fits.
+Chris owns `backend/tables/` and the table feature UI. Custom names are trimmed to 1–80 characters. An omitted or blank name uses the authenticated host's username followed by `'s Table`, shortened to fit the same limit. Capacity is 2/4/6/8/9. Amounts are positive whole chips, the big blind is exactly twice the small blind, buy-in is at least the big blind, and minimum balance is at least the buy-in. Duplicate names are allowed and IDs distinguish tables. Amounts are limited to 2,147,483,647 for PostgreSQL integer storage; the small blind is at most 1,073,741,823 so its double fits.
 
 Implemented endpoints:
 
 - `GET /api/tables/creation-context/`: public, returns `{host: {id, username} | null, profile_summary: {avatar_url, chip_balance} | null, csrf_token}` and sets the CSRF cookie for the form. This form-specific interface coexists with the implemented account/session API.
-- `POST /api/tables/`: requires an active registered user's Django session and CSRF token. JSON fields: `name`, `max_players`, `buy_in`, `minimum_balance`, `small_blind`, `big_blind`. Returns HTTP 201 with the saved table. Missing/invalid/unknown/server-controlled fields return HTTP 400 with field-keyed error arrays. Session/CSRF permission failures return HTTP 403.
+- `POST /api/tables/`: requires an active registered user's Django session and CSRF token. JSON fields: `max_players`, `buy_in`, `minimum_balance`, `small_blind`, `big_blind`, and optional `name` and bot settings. Returns HTTP 201 with the saved table. Missing required fields, invalid settings, unknown fields, or server-controlled fields return HTTP 400 with field-keyed error arrays. Session/CSRF permission failures return HTTP 403.
 - `GET /api/tables/<id>/`: public read-back of a public table. Missing/private tables return HTTP 404. S10 now adds GET listing/filtering on `/api/tables/`; see the lobby contract below.
 
-Server-controlled output fields: `id`, `host` (only ID and username), `is_public`, `player_count`, `status`, `created_at`, and `last_activity_at`. Creation sets public visibility, zero occupancy, waiting status, and UTC timestamps. It does not seat the host, debit chips, start gameplay, or create bots/invitations. All writes use the authenticated host; client-supplied host/occupancy/status fields are rejected.
+Server-controlled output fields: `id`, `host` (only ID and username), `is_public`, `player_count`, `status`, `created_at`, and `last_activity_at`. Creation sets visibility, waiting status and UTC timestamps. Configured bots count toward starting occupancy. The Create Table screen then uses the existing authenticated seating flow to take the host's seat. A host who cannot join can still open the saved table's details and, for a private table, manage invitations. All writes use the authenticated host; client-supplied host/occupancy/status fields are rejected.
 
 User references use `settings.AUTH_USER_MODEL` with `PROTECT` on deletion to prevent an accidental account delete from removing tables. Finn must coordinate account deletion behavior with Chris if adding it later. Registered accounts currently mean active Django users; guests must remain anonymous/session-only or expose an explicit `user.is_guest` or session `is_guest` marker. Both markers deny creation. Finn owns the eventual permanent guest representation and must preserve this boundary.
 
-For Kelechi: `player_count` is server-owned and constrained to capacity. It stays zero until a future seating service updates it. `last_activity_at` is initialized on creation and indexed; reads do not refresh it. Future seating/game services must update occupancy and activity atomically, locking the table row. Cleanup must recheck occupancy under the same lock. S23 now provides manual admin cleanup with a configurable 30-minute default; see the S23 section below. `status` permits `waiting`, `playing`, `closed`; only `waiting` is created by this endpoint.
+`player_count` is server-owned and constrained to capacity. Seating updates occupancy and activity atomically under the table lock. `last_activity_at` is initialized on creation and indexed. Reads do not refresh it. Cleanup rechecks occupancy under the same lock. `status` permits `waiting`, `playing`, and `closed`.
 
 The form is at `/tables/create`; saved settings can be read at `/tables/<id>`. Local development uses the normal `/register` and `/login` screens; hosting does not require a staff account. See [the S13 guide](../team/chris/s13-make-a-public-table.md) for exact commands and acceptance evidence.
 
@@ -81,14 +81,14 @@ The form is at `/tables/create`; saved settings can be read at `/tables/<id>`. L
 
 `GET /api/tables/` is public and paginated. It includes public tables whose status is not `closed`, using the same safe host serialization as S13. POST remains registered-session-only with CSRF enforcement.
 
-The request supports name/host `search`, `max_buy_in`, exact `big_blind`, exact `max_players`, `available_seats=true|false`, `status=waiting|playing`, fixed `ordering` choices, `page`, and bounded `page_size`. Unknown/repeated/invalid queries are HTTP 400; missing pages are HTTP 404. See [../team/chris/s10-browse-public-tables.md](../team/chris/s10-browse-public-tables.md) for exact defaults and sort behavior.
+The request supports name/host `search`, `min_buy_in`, `max_buy_in`, exact `big_blind`, exact `max_players`, `available_seats=true|false`, `bot_tables=true|false`, `status=waiting|playing`, fixed `ordering` choices, `page`, and bounded `page_size`. Unknown, repeated, or invalid queries return HTTP 400. Missing pages return HTTP 404. See [../team/chris/s10-browse-public-tables.md](../team/chris/s10-browse-public-tables.md) for exact defaults and sort behavior.
 
 Response: `{count, next, previous, page, page_size, total_pages, total_tables, total_players, results}`. `results` uses the existing table response shape. `count` reflects applied filters; the two `total_*` values describe all active public tables. The frontend explicitly filters available seats by default, saves view state in the URL, and supports manual refresh.
 
-No client can request private entries, supply arbitrary sort columns, or mutate occupancy/activity by browsing. Kelechi's eventual cleanup will be reflected on the next fetch. Browsing never expires tables; S23 removes eligible tables only when an authorized administrator confirms the cleanup action. The React lobby is `/lobby`, linked from navigation and S13 success. Row actions read saved settings; joining/gameplay and affordability are still future integration.
+The React lobby at `/lobby` shows public games. Its My Tables tab at `/tables/private` uses the authenticated private-table endpoint for hosted and invited tables. Both views offer Join & Play through existing seat permission, affordability, and disclaimer checks. Table details remain available for reading saved settings, watching where permitted, and managing private invitations. Browsing does not update occupancy or activity.
 
 
-## S23 administrator cleanup
+## S23 table cleanup
 
 Kelechi owns tables/cleanup.py and the cleanup admin action. At /admin/tables/pokertable/,
 staff with tables.delete_pokertable permission (and normal admin view access) select
@@ -96,13 +96,23 @@ tables and choose "Clean up selected old empty public tables". The action requir
 a CSRF-protected confirmation POST. Anonymous, ordinary, inactive, and staff users
 without table-delete permission cannot invoke the cleanup service.
 
-The configurable TABLE_CLEANUP_INACTIVITY_MINUTES default is 30. Only selected,
-public, zero-player tables with waiting/closed status and last_activity_at strictly
-older than the cutoff are deleted. Exact-cutoff, recent, private, occupied, and
-playing tables survive. Eligibility is checked on locked rows in one PostgreSQL
-transaction. Future seating/activity writers must acquire the same row lock and
-update player_count/last_activity_at atomically; cleanup cannot reconstruct
-activity that another service has not recorded. Browsing does not count as activity.
+The `cleanup-worker` service runs `python manage.py cleanup_poker_tables` every
+30 seconds. The inactivity threshold is `TABLE_CLEANUP_INACTIVITY_MINUTES`
+and defaults to five minutes. Scheduled cleanup considers waiting public or
+private tables strictly older than the cutoff. The manual action still works
+only on selected public tables.
+
+Both paths recheck the roster, occupancy count, hands, cash-out records, and
+invitations under the table lock shared by seating and gameplay. Human seats
+stay funded even when sitting out. Active hands, pending cash-outs, and issued
+invitations block cleanup. Bot-only practice seats do not block cleanup.
+Tables with completed hands or cash-out receipts are closed and hidden from the
+lobby, preserving those records. Eligible tables without history are deleted.
+
+Human seating changes, valid game actions, and resuming play refresh activity.
+Browsing, bot moves, and automatic timeout actions do not refresh it. A
+scheduled cash-out refreshes activity when the seat is released. A busy table is
+skipped for that sweep and can be reconsidered on a later one.
 
 Each deletion has a Django admin LogEntry containing the actor, table ID/name,
 and cleanup cutoff. Auditing and deletion commit or roll back together. Cleanup
@@ -121,4 +131,227 @@ Coordinate user field and migration changes before implementation. Royal and Kel
 
 ## Scope and known document differences
 
-The system design’s 60% coverage baseline is superseded for Sprint 1 by above 80% statement and above 50% branch coverage. Bots remain future work. S13 now has a working form/API and tests; professor acceptance remains pending. S10 now provides real public browsing, filters, sorting, and pagination. S21 provides direct messaging and table chat. Iteration 3 gameplay work provides joining tables, poker hands, betting, and live game synchronization. The Create Table layout uses inspected Figma frame 12:1619, adapting private/bot areas to the approved public-only scope.
+The system design’s 60% coverage baseline is superseded for Sprint 1 by the above-80% statement and above-50% branch-coverage target. S13 has a working form/API and tests; S10 provides public browsing, filters, sorting, and pagination; S21 provides online-friend status, direct messaging, and table chat. Iteration 3 gameplay and isolated practice bots are implemented as described below. Professor acceptance remains pending, and other owners’ story ownership remains separate. The Create Table layout uses inspected Figma frame 12:1619.
+
+## S5/S14/S29 profiles and virtual chips
+
+Implemented on `saia` at Chris's request, covering Royal's three feature stories. Human story ownership and professor acceptance remain unchanged. See [the feature guide](../team/royal/profile-rewards.md).
+
+`accounts.User` adds `avatar`, `chip_balance`, `starting_chips_granted_at`, and `daily_chips_claimed_at` in migration `0003`. Existing accounts retain their balance (initially zero); no retroactive starting grant runs. Real registration grants 1,000 chips in the account-creation transaction. `profiles.rewards.grant_starting_chips` is retry-safe through a locked timestamp marker. Every future balance writer must lock the same user row and update atomically. Balances are nonnegative integers capped at 9,007,199,254,740,991.
+
+All `/api/profile/` endpoints require an active registered session; guests and anonymous requests receive 403. Writes enforce CSRF and use only the session's user. Responses are private and not cached.
+
+- `GET /api/profile/`: `{id, username, avatar_url, chip_balance, starting_chips_granted_at, daily_reward: {amount, available, next_claim_at}, csrf_token}`. Sets the CSRF cookie. `next_claim_at` is null when currently available.
+- `POST /api/profile/avatar/`: multipart with exactly one `avatar` file, no extra fields. JPEG/PNG/WebP, up to 2 MiB and 4096×4096 pixels. Actual content and matching MIME type are validated; animations and corrupt images are rejected. Applies EXIF orientation, strips metadata, crops/resizes to 256×256 WebP with a generated filename. Replacement deletes the old image after commit and cleans a newly written image on database failure. Returns the profile payload without `csrf_token`; invalid files return 400.
+- `POST /api/profile/daily-chips/`: empty JSON object `{}`. Server time is read after acquiring the account row lock. Grants exactly 500 once per UTC calendar date; no streak or rolling cooldown. Repeat claims and balance-limit failures return 409. Success returns the profile payload without `csrf_token`. Client-supplied user IDs, amounts, and timestamps are rejected (400).
+
+The creation-context `profile_summary` is private to the signed-in user and null for guests/anonymous users. Public table hosts remain `{id, username}`. Settings at `/settings` supports avatar changes alongside Kelechi's theme picker; `/rewards` supports claiming and refreshing the persisted balance. Uploaded media is served by Django only in DEBUG; Vite proxies `/media`. Production must supply a media-serving/storage configuration.
+
+## S19 friends
+
+Finn owns `backend/friends/` and the `/friends` page. All endpoints live under `/api/friends/` and require an active registered session; anonymous users and guests get 403. Writes enforce CSRF and act only as the session's user. Responses are private and not cached.
+
+Every successful response returns the full lists, so the page replaces its state in one step:
+
+```json
+{"friends":  [{"id": 7, "player": {"id": 2, "username": "..."}, "created_at": "..."}],
+ "incoming": [...],
+ "outgoing": [...],
+ "csrf_token": "..."}
+```
+
+`id` is the friendship row ID that the action endpoints take; `player` is the other person. `friends` is sorted by username, case-insensitively; `incoming` and `outgoing` are newest first. Only `{id, username}` is exposed, never email.
+
+- `GET /api/friends/`: sets the CSRF cookie and returns the lists.
+- `GET /api/friends/search/?q=...`: registered-only username suggestions, at most five `{id, username}` entries in `{results}`. Case-insensitive substring matching, sorted by lowercase username then ID; excludes self and inactive accounts. Blank queries return no suggestions. Repeated/unknown parameters or queries over 150 characters return 400. The input waits 250 ms after typing, ignores stale results and uses the browser's native keyboard-accessible suggestions dropdown. Selecting a name fills the input; Send Request still performs the write.
+- `POST /api/friends/requests/`: `{username}`, matched case-insensitively against active accounts. Returns 201 when a new pending request is created. If that player has already sent you a pending request, it is accepted instead and returns 200. Unknown or inactive usernames return 400 `{"username": ["No registered player has that username."]}`. Adding yourself, an existing friend, or someone you already asked returns 400 `non_field_errors`.
+- `POST /api/friends/requests/<id>/accept/`: empty body `{}`. Only the receiver of a pending request may accept.
+- `POST /api/friends/requests/<id>/decline/`: empty body `{}`. Only the receiver; deletes the request.
+- `POST /api/friends/requests/<id>/cancel/`: empty body `{}`. Only the sender; deletes the request.
+- `DELETE /api/friends/<id>/`: either friend may remove the friendship; deletes the row.
+
+A request or friendship that does not exist, is not yours, or is in the wrong state returns 404, so the IDs of other players' rows are not revealed. A non-empty body on accept/decline/cancel returns 400; unsupported methods return 405.
+
+Storage is `friends.Friendship`: `from_user`, `to_user` (both `settings.AUTH_USER_MODEL`, `CASCADE`), `status` (`pending` or `accepted`), and `created_at`. Database constraints block self-friending and invalid statuses, and allow one row per pair in either direction. Declining, cancelling, and removing delete the row, so either player may send a new request later. Sending locks the pair's row; a concurrent duplicate caught by the unique constraint continues with the row that won. Deleting an account deletes its friendships.
+
+For later stories: S20 (online status), S21 (messaging), and S27 (private-table invitations) can read accepted friends through `friends.services.involving(user).filter(status="accepted")`. On the page, the Online and Recently Played tabs and the Message and Invite to Table buttons are shown but disabled until those stories land. The layout follows Figma frame 18:15681.
+
+Tests: `backend/friends/tests/` (model constraints and API) and `frontend/src/features/friends/FriendsPage.test.tsx`.
+
+Open decisions: request-and-accept (rather than instant follow), auto-accepting crossed requests, and allowing a new request after a decline are Finn's implementation choices pending team agreement. There is no blocking or request rate limit. Professor acceptance remains pending.
+
+## S32 XP and achievements
+
+The twenty-four one-time achievements and their trusted backend hooks are documented in [../team/chris/s32-earn-xp-and-achievements.md](../team/chris/s32-earn-xp-and-achievements.md). `GET /api/achievements/` returns the registered account's total XP, total collection size and earned details only; locked metadata stays on the server. Avatar upload and table creation are integrated atomically. Gameplay/friend/message services must call the trusted hooks when implemented; no client event or claim endpoint exists. Each achievement grants 50 XP once; outright hand wins grant 100 XP per unique hand, while splits never count as wins. The leaderboard is outside this milestone. All progression writes lock the account row and preserve CSRF on originating actions.
+
+
+## S18 all-time XP rankings
+
+`GET /api/leaderboard/` is public, uses the authoritative progression event ledger and includes active registered accounts (including zero XP). Ties share competition rank; IDs stabilize equal-XP pagination. Query fields are only `page` and bounded `page_size`. Public rows expose ID, username, avatar URL, XP, rank and current-user flag; private account fields and chip balances are excluded. Authenticated responses add the viewer's own global rank even off page. All-time only; seasonal rankings remain S33. See [../team/chris/s18-see-the-leaderboard.md](../team/chris/s18-see-the-leaderboard.md) for response shape, limits, privacy and integration details.
+
+
+## S16 first milestone: trusted game-result chip persistence
+
+Kelechi owns chips.services.save_chip_result(user_id, source=..., delta=...).
+It records a signed whole-chip account-wallet delta with a unique (user, source)
+receipt in chips.ChipResult. Rewards and result writes lock the same accounts.User
+row. The balance and receipt are atomic; duplicate identical results do not pay
+twice, conflicting deltas are rejected, and bounds remain 0..9,007,199,254,740,991.
+A retry returns the latest account balance, not its receipt's historical snapshot.
+The existing private profile endpoint reads the current saved balance.
+
+This is a trusted Python hook, not a player-write API. The game engine must derive
+IDs/deltas from actual results, resolve wallet versus reserved-table-stack semantics,
+and use an outer transaction with ascending account lock order for multiple players.
+Do not send client-provided balance/outcome claims to this hook. No game engine or
+seating integration is claimed; gameplay acceptance remains pending. See
+[the S16 guide](../team/kelechi/s16-save-chip-balance.md). Existing reward services
+and account fields are unchanged. The only new schema is chips.0001_initial.
+
+
+## S15 public-table buy-in and funded seats
+
+`GET/POST/DELETE /api/tables/<id>/seat/` requires an active registered session.
+GET returns only the viewer's seat, whether they may leave, wallet, table
+occupancy, other_table_id (if already seated elsewhere), and CSRF token.
+POST/DELETE require CSRF plus `{}`.
+The seat response also includes `disclaimer_accepted`. New seats require saved
+play-money and age disclaimer acceptance via CSRF-protected
+`POST /api/auth/disclaimer/` with `{}`. An unaccepted join returns 403 with
+`code: "disclaimer_required"`. Existing seats can be opened or released.
+Registered `GET /api/tables/current-seat/` returns `{table_id: number | null}`
+for the requesting player only, respecting private table access. The response
+is non-cacheable. Play Poker uses this endpoint to resume play or open the
+lobby. Join & Play checks the seat before posting the existing buy-in request.
+Join rechecks current wallet >= max(buy_in, minimum_balance), non-closed status,
+and capacity under table-then-user row locks. It debits buy-in into TableSeat.stack;
+OneToOne user prevents two active seats. Identical joins/leaves are repeat-safe.
+Leave returns the reserved stack and deletes the seat atomically. During an active
+hand, a player who has not folded cannot leave; a folded player or a player waiting
+for the next hand may cash out. Only table-reserved chips return to the wallet.
+Money bounds and failed writes retain all funds. Occupancy/activity update in the
+same transaction; S23 checks seat existence as well as its occupancy counter.
+TableSeat and referenced accounts/tables are protected from accidental deletion.
+
+Gameplay uses the same table-then-user locking order, serializes stack/pot updates,
+and preserves reserved funds. S16's account-wallet delta must not repeat a buy-in
+or credit chips that remain reserved at a table. Guests remain ineligible; private
+table access follows the host-or-invitation policy above.
+
+
+## S17 private all-time hand statistics
+
+`GET /api/profile/stats/` requires an active registered session and returns
+`{username, period: "all_time", hands_played, hands_won, hands_lost, hands_split,
+win_rate}`. It aggregates only the session user's `progression.Event(kind="hand")`
+rows. Win rate is outright wins / all dealt completed hands, rounded to one decimal;
+splits are not wins. An empty ledger returns zero counts and 0.0%. Responses are
+private/no-store; queries and writes are rejected. `/statistics` supplies refresh,
+retry, guest gating and an empty state; it exposes no event write/claim UI.
+
+The existing progression hand hook remains the authoritative writer. The S6 poker
+engine supplies verified completed-hand events exactly once per participant and
+stable hand ID. Chip rewards, wallet deltas, table creation and joining alone must
+not be converted into hand participation. No invented game/action/pot history or
+time-series is derived from missing facts.
+
+
+## S6 authoritative Texas Hold'em gameplay
+
+`GET /api/tables/<id>/game/` requires an active registered player seated at a
+visible table. It returns the table, current hand (or `null` while waiting), the
+last completed-hand summary, and the viewer's identity. Only the requesting
+player receives their hole cards; opponents' cards and the shuffled deck are
+never exposed. Responses are private and non-cacheable.
+
+`POST /api/tables/<id>/game/action/` requires CSRF and accepts exactly
+`{action}` for `fold`, `check`, `call`, or `all_in`, or `{action: "raise",
+raise_to}` for a whole-chip raise target. The server validates turn ownership,
+legal actions, stack limits, minimum raises, and whether betting has reopened.
+The client cannot set cards, pot, stack, outcome, turn, or user identity.
+`POST /api/tables/<id>/game/timeout/` accepts only `{}` and applies the server's
+check-if-possible/otherwise-fold rule after the saved 30-second turn deadline.
+
+The server securely shuffles and deals a standard deck, starts a hand when two
+funded seats are available, posts blinds, advances betting streets, evaluates
+best five-card hands, settles ties and side pots, and records each completed hand
+through the progression hook. Players who join during a hand are seated for the
+next hand. Chips remain reserved in `TableSeat.stack`; payouts return to that
+table stack and never directly alter the wallet.
+
+The gameplay screen is `/tables/<id>/play`. It bootstraps and recovers through
+the private REST endpoint, and receives authenticated table-scoped WebSocket
+change signals after committed seating, action, and timeout updates. Each client
+then fetches its own authorized state; WebSocket messages never contain cards or
+other private game state. The seated-player GET includes an ordered `action_feed`
+for the current and last completed hands on load. Subsequent reads can pass
+`after_action_id` to catch up across hands and page through any missed actions.
+The feed reports recorded chips contributed in `amount` and the cumulative
+street target in `bet_to` for bets and raises.
+Redis backs the shared Channels layer in Compose and
+multi-process deployments. The in-memory layer supports native single-process
+development only. The read-only spectator endpoint remains a separate
+projection and never receives this seated-player payload.
+
+
+## S22 server-owned AFK handling
+
+The `turn-worker` service sweeps persisted deadlines and takes the same
+table lock as player actions. Expired turns use S6's check-or-fold rule
+and set the funded seat's `is_sitting_out` flag. Sit-outs keep reserved
+chips and skip future deals. `GET /api/tables/<id>/game/` exposes the
+flag on seated players. Seated players resume their own seat through
+`POST /api/tables/<id>/game/resume/` with CSRF and an empty object.
+The gameplay UI sends the hand ID and turn timestamp together with
+betting actions so the server can reject a stale click. When sent, both
+fields are required. See the [S22 walkthrough](../team/kelechi/s22-afk-players.md).
+
+## Computer-controlled practice opponents
+
+Table creation accepts `bot_count` (zero through `max_players - 1`) and
+`bot_difficulty` (`easy`, `medium`, or `hard`). Configured bots are created as
+inactive `accounts.User` identities with unusable passwords, occupy ordinary
+`TableSeat` rows, count toward capacity, and receive cards from the S6 dealer.
+The inactive marker and database constraint prevent bot identities from
+authenticating as player accounts.
+
+Bot-enabled tables are practice-only. Human seats receive a table-local
+practice stack without debiting the wallet; leaving discards that stack rather
+than crediting the wallet. Bot stacks are also table-local. This prevents
+bot-funded chips from becoming spendable chips. Bot tables do not record human
+hand/table progression events, XP, or achievements. At least one human seat is
+reserved, and hands start only while a funded human is seated, so an unattended
+bot-only table cannot run indefinitely.
+
+`tables.bot_strategy` uses only the acting bot's hole cards, public board,
+round, pot, call amount, stack, difficulty, and engine-provided legal actions.
+The turn worker processes persisted bot deadlines under the same table lock as
+human actions, and sends the existing post-commit WebSocket notification. Its
+delay is configurable with `POKER_BOT_TURN_DELAY_SECONDS` (default: one
+second); a worker restart resumes from the saved hand deadline. A deterministic
+per-turn seed keeps retries stable. The frontend shows bot seats and provides
+an optional lobby filter for bot-enabled tables.
+
+## S7 private poker hand view
+
+The seated-player game response includes the viewer's two private cards and, once
+the flop is available, a server-evaluated description of their current best
+five-card hand. The game screen displays these in a dedicated "Your hand" panel.
+Before the flop it explains that the hand is not ranked yet; a player who joined
+during an active hand is told their cards will be dealt into the next hand.
+Opponent hole cards and hand descriptions remain private until the game rules
+allow a showdown reveal. Guests, spectators, and unseated accounts do not receive
+the seated-player hand response.
+
+
+## S11/S27/S26 table extensions on saia
+
+Royal's planned Iteration 2 stories now add a minimum buy-in range, private creation/invitations and a read-only spectator foundation. The detailed current boundaries are in [S11](../team/royal/s11-filter-tables.md), [S27](../team/royal/s27-make-a-private-table.md) and [S26](../team/royal/s26-watch-a-game.md). These extend the earlier public-only S13 interfaces; they do not turn public creation into private creation based on client-supplied `is_public`.
+
+`POST /api/tables/private/` uses the existing settings schema and forces private visibility. Registered `GET` lists hosted/invited private tables. Invitations are host-only grants to active accepted friends through `GET/POST/DELETE /api/tables/<id>/invitations/`, with exactly `{user_id}` for writes. Duplicate invitation grants are safe. Revocation locks the table row and rejects seated targets; seating uses the same table lock and checks invitation access before debiting. Existing join capacity, buy-in, wallet and refund rules remain authoritative.
+
+Private detail/seat/watch reads apply one shared host-or-invitation policy, returning 404 to outsiders. Public lobby queries and totals never include private tables. Responses containing private data are non-cacheable. All session-authenticated writes retain CSRF enforcement.
+
+`GET /api/tables/<id>/watch/` returns only table identity, visibility, status, host identity, capacity, blinds, seated player identities/table stacks and `gameplay_available: false`. It performs no writes and exposes no cards or account balances. This is table observation, not completed live-game spectating. Future gameplay integration must publish an explicit public projection; never reuse a private player payload for spectators.
+
+`min_buy_in` is an optional positive whole-chip lobby filter bounded by MAX_CHIPS. Combined ranges are inclusive and inverted min/max pairs return 400. Historical filtering and chip infrastructure must not be counted twice as new iteration work.

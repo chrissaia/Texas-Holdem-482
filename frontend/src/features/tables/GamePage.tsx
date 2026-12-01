@@ -1,9 +1,11 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
+import { ApiError } from '../../api/client'
 import { gameUpdatesUrl, getGame, submitGameAction, resumeGamePlay } from './api'
 import { GameHints } from './GameHints'
+import { actionLabel, chips, STREET_NAMES, useGameActions } from './gameActions'
 import { readHintsPreference, saveHintsPreference } from './hintsPreference'
-import type { ActivePokerGame, GamePlayer, GameState } from './types'
+import type { ActivePokerGame, GameActionEvent, GamePlayer, GameState } from './types'
 import './game.css'
 
 const SUITS: Record<string, { symbol: string; name: string; red: boolean }> = {
@@ -28,33 +30,45 @@ function PlayingCard({ code, hidden = false }: { code?: string; hidden?: boolean
   )
 }
 
-function PlayerSeat({ player, viewerId, cards = true }: {
+function PlayerSeat({ player, viewerId, handNumber, action }: {
   player: GamePlayer
   viewerId: number
-  cards?: boolean
+  handNumber?: number
+  action?: GameActionEvent
 }) {
   const privateView = player.user_id === viewerId
+  const name = `${player.username}${privateView ? ' (You)' : ''}`
+  const previousAction = action && handNumber !== action.hand_number
   return (
-    <article className={`game-player${player.is_turn ? ' active-turn' : ''}${player.folded ? ' folded' : ''}`}>
+    <article aria-label={name} className={`game-player${player.is_turn ? ' active-turn' : ''}${player.folded ? ' folded' : ''}`}>
       <div className="player-identity">
         <span className="player-avatar" aria-hidden="true">{player.username.slice(0, 1).toUpperCase()}</span>
-        <div>
-          <strong>{player.username}{privateView ? ' (You)' : ''}</strong>
-          <span>{player.is_dealer ? 'Dealer' : player.all_in ? 'All-in' : player.folded ? 'Folded' : 'In hand'}</span>
-        </div>
+        <strong title={name}>{name}</strong>
+        {player.is_dealer && <span className="dealer-chip" role="img" aria-label="Dealer" title="Dealer">D</span>}
+      </div>
+      <div className="player-status">
+        {player.is_bot && <span className="player-tag bot-tag">Bot</span>}
+        {player.is_turn && <span className="player-tag acting-tag">Acting</span>}
+        {player.folded && <span className="player-tag">Folded</span>}
+        {player.all_in && <span className="player-tag all-in-tag">All-in</span>}
       </div>
       <div className="player-stack">
-        <span>{player.stack.toLocaleString('en-US')} chips</span>
-        {player.round_bet > 0 && <span>Bet {player.round_bet.toLocaleString('en-US')}</span>}
+        <span>{chips(player.stack)} chips</span>
+        {player.round_bet > 0 && <span className="player-contribution">Bet {chips(player.round_bet)}</span>}
       </div>
-      {cards && (
+      {handNumber !== undefined && !privateView && (
         <div className="player-cards" aria-label={`${player.username}'s cards`}>
           {(player.hole_cards ?? [undefined, undefined]).map((card, index) => (
             <PlayingCard key={`${player.user_id}-${index}`} code={card} hidden={!card} />
           ))}
         </div>
       )}
-      {player.is_turn && <span className="turn-indicator">YOUR TURN</span>}
+      {(handNumber !== undefined || action) && <div className="seat-action-slot">
+        {action && <span key={action.id} className="seat-action">
+          {previousAction && <small>Hand {action.hand_number}</small>}
+          {actionLabel(action)}
+        </span>}
+      </div>}
     </article>
   )
 }
@@ -62,6 +76,7 @@ function PlayerSeat({ player, viewerId, cards = true }: {
 function PlayerFromSeat(player: GameState['seated_players'][number]): GamePlayer {
   return {
     ...player,
+    is_bot: player.is_bot,
     round_bet: 0,
     folded: false,
     all_in: false,
@@ -73,29 +88,42 @@ function PlayerFromSeat(player: GameState['seated_players'][number]): GamePlayer
   }
 }
 
-function PokerTableView({ state, game }: { state: GameState; game: ActivePokerGame | null }) {
+function PokerTableView({ state, game, seatActions }: {
+  state: GameState
+  game: ActivePokerGame | null
+  seatActions: ReadonlyMap<number, GameActionEvent>
+}) {
   const players = game?.players ?? state.seated_players.map(PlayerFromSeat)
   const viewerId = state.viewer_id
+  const viewerPosition = players.findIndex(player => player.user_id === viewerId)
+  const aroundTable = [...players.slice(viewerPosition + 1), ...players.slice(0, viewerPosition + 1)]
+  const split = aroundTable.length === 1 ? 0 : Math.ceil(aroundTable.length / 2)
+  const actor = game?.players.find(player => player.user_id === game.turn_user_id)
+  const renderSeat = (player: GamePlayer) => (
+    <PlayerSeat key={player.user_id} player={player} viewerId={viewerId} handNumber={game?.number}
+      action={seatActions.get(player.user_id)} />
+  )
   return (
     <section className="poker-table panel" aria-label="Poker table">
       <div className="table-rim">
-        <div className="table-felt">
+        <div className={`table-felt${players.length > 4 ? ' many-seats' : ''}`}>
           <div className="table-player-row">
-            {players.slice(0, 3).map(player => (
-              <PlayerSeat key={player.user_id} player={player} viewerId={viewerId} cards={Boolean(game)} />
-            ))}
+            {aroundTable.slice(0, split).map(renderSeat)}
           </div>
           <div className="board-center">
-            <span className="board-caption">{game ? `HAND ${game.number} · ${game.street.toUpperCase()}` : 'WAITING FOR PLAYERS'}</span>
+            <span className="board-caption">{game ? `Hand ${game.number} · ${STREET_NAMES[game.street]}` : 'Waiting for players'}</span>
+            {game && <p className="table-turn" role="status">
+              {actor ? (!actor.is_bot && actor.user_id === viewerId ? 'YOUR TURN' : `${actor.username} to act`) : 'Finishing the hand'}
+            </p>}
             <div className="community-cards" aria-label="Community cards">
               {Array.from({ length: 5 }, (_, index) => (
                 <PlayingCard key={index} code={game?.board[index]} hidden={!game?.board[index]} />
               ))}
             </div>
             {game ? (
-              <div className="pot-display">
-                <span>POT</span>
-                <strong>{game.pot.toLocaleString('en-US')}</strong>
+              <div className="pot-display" role="group" aria-label={`Current pot ${chips(game.pot)} chips`}>
+                <span>Pot</span>
+                <strong>{chips(game.pot)}</strong>
                 <span>chips</span>
               </div>
             ) : (
@@ -103,9 +131,7 @@ function PokerTableView({ state, game }: { state: GameState; game: ActivePokerGa
             )}
           </div>
           <div className="table-player-row lower-row">
-            {players.slice(3).map(player => (
-              <PlayerSeat key={player.user_id} player={player} viewerId={viewerId} cards={Boolean(game)} />
-            ))}
+            {aroundTable.slice(split).map(renderSeat)}
           </div>
         </div>
       </div>
@@ -121,9 +147,8 @@ function MyHandPanel({ game, viewerId }: { game: ActivePokerGame | null; viewerI
   const player = game?.players.find(candidate => candidate.user_id === viewerId)
 
   return (
-    <section className="panel my-hand-panel" aria-label="Your poker hand">
+    <section className="my-hand-panel" aria-label="Your poker hand">
       <div>
-        <span className="eyebrow">PRIVATE TO YOU</span>
         <h2>Your hand</h2>
       </div>
       {!game ? (
@@ -156,6 +181,75 @@ function MyHandPanel({ game, viewerId }: { game: ActivePokerGame | null; viewerI
   )
 }
 
+function HandResult({ hand, viewerId }: { hand: NonNullable<GameState['last_hand']>; viewerId: number }) {
+  return (
+    <section className="panel hand-result" aria-labelledby="last-hand-result">
+      <div role="status">
+        <h2 id="last-hand-result">Hand #{hand.number} result</h2>
+        <ul className="last-winners">
+          {hand.winners.map(winner => (
+            <li key={winner.user_id}>
+              <strong>{winner.user_id === viewerId ? 'You' : winner.username}</strong>
+              {' won '}<strong className="payout">{chips(winner.amount)} chips</strong>
+              {winner.hand && <span className="muted"> · {winner.hand}</span>}
+            </li>
+          ))}
+        </ul>
+      </div>
+      {hand.board.length > 0 && <div className="community-cards small-cards" aria-label="Completed hand board">
+        {hand.board.map(card => <PlayingCard key={card} code={card} />)}
+      </div>}
+    </section>
+  )
+}
+
+function HandHistory({ history }: { history: GameActionEvent[] }) {
+  const scroll = useRef<HTMLDivElement>(null)
+  const follow = useRef(true)
+  useEffect(() => {
+    if (scroll.current && follow.current) scroll.current.scrollTop = scroll.current.scrollHeight
+  }, [history])
+
+  const groups = new Map<number, GameActionEvent[]>()
+  for (const action of history) {
+    const group = groups.get(action.hand_number)
+    if (group) group.push(action)
+    else groups.set(action.hand_number, [action])
+  }
+  return (
+    <aside className="panel game-history" aria-labelledby="hand-history">
+      <div className="panel-heading">
+        <h2 id="hand-history">Hand history</h2>
+        <Link to="/tutorial">Rules</Link>
+      </div>
+      {history.length ? (
+        <div className="hand-history-scroll" tabIndex={0} role="region" aria-label="Recorded actions"
+          ref={scroll} onScroll={event => {
+            const list = event.currentTarget
+            follow.current = list.scrollHeight - list.scrollTop - list.clientHeight < 12
+          }}>
+          {Array.from(groups).map(([number, actions]) => (
+            <section key={number} className="history-hand" aria-label={`Actions for hand ${number}`}>
+              <h3>Hand #{number}</h3>
+              <ol className="action-history">
+                {actions.map(action => (
+                  <li key={action.id}>
+                    <span>
+                      <strong className={action.is_bot ? 'history-bot' : undefined}>{action.username}</strong>
+                      <small>{STREET_NAMES[action.street]}</small>
+                    </span>
+                    <span>{actionLabel(action)}</span>
+                  </li>
+                ))}
+              </ol>
+            </section>
+          ))}
+        </div>
+      ) : <p className="muted">Actions will appear when play starts.</p>}
+    </aside>
+  )
+}
+
 function GameControls({ state, onAction, pending, secondsLeft, showHints }: {
   state: GameState
   onAction: (action: 'fold' | 'check' | 'call' | 'raise' | 'all_in', raiseTo?: number) => void
@@ -168,7 +262,7 @@ function GameControls({ state, onAction, pending, secondsLeft, showHints }: {
   const [raiseSelection, setRaiseSelection] = useState<{ key: string; value: number } | null>(null)
 
   if (!game || !legal) return null
-  const raiseKey = `${game.id}:${game.current_bet}:${legal.min_raise_to}:${legal.max_raise_to}`
+  const raiseKey = `${game.id}:${game.street}:${game.turn_started_at}:${game.current_bet}:${legal.min_raise_to}:${legal.max_raise_to}`
   const raiseTo = raiseSelection?.key === raiseKey ? raiseSelection.value : legal.min_raise_to
   const chooseRaise = (value: number) => setRaiseSelection({ key: raiseKey, value })
   const potAfterCall = game.pot + legal.amount_to_call
@@ -176,33 +270,44 @@ function GameControls({ state, onAction, pending, secondsLeft, showHints }: {
   const halfPotRaise = Math.min(legal.max_raise_to, Math.max(legal.min_raise_to, game.current_bet + Math.ceil(potAfterCall / 2)))
   const isTurn = game.turn_user_id === game.viewer.user_id
   const me = game.players.find(player => player.user_id === game.viewer.user_id)
+  const actor = game.players.find(player => player.user_id === game.turn_user_id)
+  const raiseLabel = game.current_bet === 0 ? 'Bet' : 'Raise to'
+  const multiples = game.current_bet > 0 ? [2, 3].map(multiplier => ({
+    multiplier, target: game.current_bet * multiplier,
+  })).filter(({ target }) => target >= legal.min_raise_to && target <= legal.max_raise_to) : []
+  const presets = [
+    { label: 'Min', target: legal.min_raise_to },
+    { label: 'Half Pot', target: halfPotRaise },
+    { label: 'Pot', target: potRaise },
+    { label: 'Max', target: legal.max_raise_to },
+  ]
   const canAct = legal.fold || legal.check || legal.call || legal.raise || legal.all_in
 
   return (
-    <section className="game-controls panel" aria-label="Betting controls">
+    <section className="game-controls" aria-label="Betting controls">
       <div className="controls-heading">
         <div>
-          <span className="eyebrow">YOUR MOVE</span>
           <h2>{!me ? 'Waiting for next hand' : me.folded ? 'You folded this hand' : me.all_in ? 'You are all-in' : isTurn ? 'Choose an action' : 'Waiting for your turn'}</h2>
         </div>
-        <div className="turn-clock" role="status" aria-live="polite">
-          <span>{secondsLeft ?? 30} SEC</span>
-          <strong>{game.turn_deadline ? 'Time remaining' : 'No active turn'}</strong>
-        </div>
+        {secondsLeft !== null && <div className="turn-clock" role="timer" aria-label="Time remaining">
+          <strong>{secondsLeft} sec</strong>
+        </div>}
       </div>
-      <p className="field-hint">Current bet: {game.current_bet.toLocaleString('en-US')} chips</p>
+      <p className="field-hint">Current bet: {chips(game.current_bet)} chips</p>
+      {secondsLeft === 0 && <p className="timer-message" role="status">
+        {actor?.is_bot ? `Waiting for ${actor.username}’s action.` : 'Turn expired; checking or folding automatically.'}
+      </p>}
       {isTurn && canAct ? (
         <>
-          {showHints && me && !me.folded && !me.all_in && <GameHints legal={legal} stack={me.stack} />}
           <div className="action-buttons">
             {legal.fold && <button className="button" disabled={pending} onClick={() => onAction('fold')}>Fold</button>}
-            {legal.check && <button className="button" disabled={pending} onClick={() => onAction('check')}>Check</button>}
-            {legal.call && <button className="button" disabled={pending} onClick={() => onAction('call')}>Call {legal.amount_to_call.toLocaleString('en-US')}</button>}
+            {legal.check && <button className="button primary" disabled={pending} onClick={() => onAction('check')}>Check</button>}
+            {legal.call && <button className="button primary" disabled={pending} onClick={() => onAction('call')}>Call {chips(Math.min(legal.amount_to_call, me?.stack ?? legal.amount_to_call))}</button>}
             {legal.all_in && <button className="button all-in-button" disabled={pending} onClick={() => onAction('all_in')}>All-in</button>}
           </div>
           {legal.raise && (
             <div className="raise-controls">
-              <label htmlFor="raise-to">Raise to <strong>{raiseTo.toLocaleString('en-US')}</strong> chips</label>
+              <label htmlFor="raise-to">{raiseLabel} <strong>{chips(raiseTo)}</strong> chips</label>
               <input
                 id="raise-to"
                 type="range"
@@ -210,17 +315,31 @@ function GameControls({ state, onAction, pending, secondsLeft, showHints }: {
                 max={legal.max_raise_to}
                 step="1"
                 value={Math.min(legal.max_raise_to, Math.max(legal.min_raise_to, raiseTo))}
+                disabled={pending}
                 onChange={event => chooseRaise(Number(event.target.value))}
               />
-              <div className="raise-presets" aria-label="Raise sizing shortcuts">
-                <button type="button" className="text-button" onClick={() => chooseRaise(legal.min_raise_to)}>Min</button>
-                <button type="button" className="text-button" onClick={() => chooseRaise(halfPotRaise)}>½ pot</button>
-                <button type="button" className="text-button" onClick={() => chooseRaise(potRaise)}>Pot</button>
-                <button type="button" className="text-button" onClick={() => chooseRaise(legal.max_raise_to)}>Max</button>
+              <div className="raise-presets" role="group" aria-label="Raise sizing shortcuts">
+                {presets.map(({ label, target }) => (
+                  <button type="button" key={label} className="button" disabled={pending}
+                    aria-pressed={raiseTo === target} onClick={() => chooseRaise(target)}>
+                    <span>{label}</span><small>{chips(target)}</small>
+                  </button>
+                ))}
               </div>
-              <button className="button primary full-width" disabled={pending} onClick={() => onAction('raise', raiseTo)}>Raise to {raiseTo.toLocaleString('en-US')}</button>
+              {multiples.length > 0 && <div className="raise-multiples" role="group" aria-label="Multiples of the current bet">
+                <small>Current bet</small>
+                {multiples.map(({ multiplier, target }) => (
+                  <button type="button" key={multiplier} className="button" disabled={pending}
+                    aria-label={`${multiplier} times the current bet, ${chips(target)} chips`}
+                    aria-pressed={raiseTo === target} onClick={() => chooseRaise(target)}>
+                    {multiplier}× · {chips(target)}
+                  </button>
+                ))}
+              </div>}
+              <button className="button primary full-width" disabled={pending} onClick={() => onAction('raise', raiseTo)}>{raiseLabel} {chips(raiseTo)}</button>
             </div>
           )}
+          {showHints && me && !me.folded && !me.all_in && <GameHints legal={legal} stack={me.stack} />}
         </>
       ) : (
         <p className="notice">
@@ -230,7 +349,7 @@ function GameControls({ state, onAction, pending, secondsLeft, showHints }: {
               ? 'You folded this hand and can wait for the next deal.'
               : me.all_in
                 ? 'The hand will continue without further action from you.'
-                : `Waiting for ${game.players.find(player => player.user_id === game.turn_user_id)?.username ?? 'another player'} to act.`}
+                : `Waiting for ${actor?.username ?? 'another player'} to act.`}
         </p>
       )}
     </section>
@@ -242,20 +361,36 @@ export function GamePage() {
   const [state, setState] = useState<GameState | null>(null)
   const [error, setError] = useState('')
   const [pending, setPending] = useState(false)
-  const [attempt, setAttempt] = useState(0)
+  const [requestAttempt, setRequestAttempt] = useState(0)
   const [loadedAttempt, setLoadedAttempt] = useState(-1)
+  const latestAttempt = useRef(0)
+  const inFlight = useRef(true)
   const [clock, setClock] = useState<{ deadline: string; seconds: number } | null>(null)
   const [liveConnected, setLiveConnected] = useState(false)
   const [showHints, setShowHints] = useState(readHintsPreference)
+  const { cursor, history, seatActions, addPage } = useGameActions()
   const hasGameAccess = state !== null
+
+  const requestRefresh = useCallback(() => {
+    // Finish the current read before catching up on more signals.
+    latestAttempt.current += 1
+    if (!inFlight.current) {
+      inFlight.current = true
+      setRequestAttempt(latestAttempt.current)
+    }
+  }, [])
 
   useEffect(() => {
     let active = true
-    getGame(id)
+    getGame(id, cursor.current)
       .then(value => {
         if (active) {
           setState(value)
           setError('')
+          if (value.action_feed) {
+            addPage(value.action_feed)
+            if (value.action_feed.has_more) requestRefresh()
+          }
           if (value.game?.turn_deadline) {
             setClock({
               deadline: value.game.turn_deadline,
@@ -266,15 +401,18 @@ export function GamePage() {
       })
       .catch(reason => {
         if (active) {
-          setState(null)
+          if (reason instanceof ApiError && reason.status < 500) setState(null)
           setError(reason instanceof Error ? reason.message : 'The poker table could not be loaded.')
         }
       })
       .finally(() => {
-        if (active) setLoadedAttempt(attempt)
+        if (!active) return
+        setLoadedAttempt(requestAttempt)
+        if (latestAttempt.current === requestAttempt) inFlight.current = false
+        else setRequestAttempt(latestAttempt.current)
       })
     return () => { active = false }
-  }, [id, attempt])
+  }, [id, requestAttempt, cursor, addPage, requestRefresh])
 
   useEffect(() => {
     if (!hasGameAccess || typeof WebSocket === 'undefined') return
@@ -290,10 +428,13 @@ export function GamePage() {
         reconnectDelay = 1000
         if (active) setLiveConnected(true)
       }
-      socket.onmessage = () => { if (active) setAttempt(value => value + 1) }
-      socket.onclose = () => {
+      socket.onmessage = () => { if (active) requestRefresh() }
+      socket.onclose = event => {
         if (!active) return
         setLiveConnected(false)
+        if (event.code === 4403) {
+          requestRefresh()
+        }
         reconnectTimer = window.setTimeout(connect, reconnectDelay)
         reconnectDelay = Math.min(reconnectDelay * 2, 15000)
       }
@@ -301,12 +442,14 @@ export function GamePage() {
     }
 
     connect()
+    window.addEventListener('focus', requestRefresh)
     return () => {
       active = false
       window.clearTimeout(reconnectTimer)
+      window.removeEventListener('focus', requestRefresh)
       socket.close()
     }
-  }, [id, hasGameAccess])
+  }, [id, hasGameAccess, requestRefresh])
 
   const deadline = state?.game?.turn_deadline
   useEffect(() => {
@@ -317,15 +460,15 @@ export function GamePage() {
     }, 1000)
     // Recover state if the WebSocket notification is delayed or missed.
     const refreshAfterDeadline = window.setTimeout(
-      () => setAttempt(value => value + 1), Math.max(0, expiresAt - Date.now()) + 2000,
+      requestRefresh, Math.max(0, expiresAt - Date.now()) + 2000,
     )
     return () => {
       window.clearInterval(interval)
       window.clearTimeout(refreshAfterDeadline)
     }
-  }, [deadline])
+  }, [deadline, requestRefresh])
 
-  const loading = loadedAttempt !== attempt
+  const loading = loadedAttempt !== requestAttempt
   const secondsLeft = deadline
     ? clock?.deadline === deadline
       ? clock.seconds
@@ -334,7 +477,7 @@ export function GamePage() {
 
   const refresh = () => {
     setError('')
-    setAttempt(value => value + 1)
+    requestRefresh()
   }
 
   const act = async (action: 'fold' | 'check' | 'call' | 'raise' | 'all_in', raiseTo?: number) => {
@@ -346,6 +489,7 @@ export function GamePage() {
       const turn = game?.turn_started_at ? { hand_id: game.id, turn_started_at: game.turn_started_at } : undefined
       const value = await submitGameAction(id, action, state.csrf_token, raiseTo, turn)
       setState(value)
+      if (cursor.current !== null) requestRefresh()
       if (value.game?.turn_deadline) {
         setClock({
           deadline: value.game.turn_deadline,
@@ -354,7 +498,7 @@ export function GamePage() {
       }
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Your action could not be saved.')
-      setAttempt(value => value + 1)
+      requestRefresh()
     } finally {
       setPending(false)
     }
@@ -367,6 +511,7 @@ export function GamePage() {
     try {
       const value = await resumeGamePlay(id, state.csrf_token)
       setState(value)
+      if (cursor.current !== null) requestRefresh()
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Could not resume play.')
     } finally {
@@ -386,7 +531,7 @@ export function GamePage() {
           <p>{error}</p>
           <p>
             You need to sign in with a registered account and have a seat at this table.
-            Return to table details and select Join table before opening the game.
+            Return to table details and select Join &amp; Play.
           </p>
           <div className="game-error-links">
             <Link className="button primary" to="/login">Sign in</Link>
@@ -400,15 +545,18 @@ export function GamePage() {
               <span className="eyebrow">RIVR · TEXAS HOLD’EM</span>
               <h1>{state.table.name}</h1>
               <p className="muted">{state.table.small_blind} / {state.table.big_blind} blinds · {state.table.player_count}/{state.table.max_players} players</p>
+              {state.table.bot_count > 0 && <span className="badge">Practice table · {state.table.bot_difficulty} bots</span>}
             </div>
-            <button type="button" className="button" aria-label="Hints" aria-pressed={showHints} onClick={() => {
-              setShowHints(!showHints)
-              saveHintsPreference(!showHints)
-            }}>Hints: {showHints ? 'On' : 'Off'}</button>
-            <button className="button" disabled={pending || loading} onClick={refresh}>Refresh table</button>
-            <span className={`live-status${liveConnected ? ' connected' : ''}`} aria-live="polite">
-              {liveConnected ? 'Live updates on' : 'Reconnecting to live updates…'}
-            </span>
+            <div className="game-header-actions">
+              <button type="button" className="button" aria-label="Hints" aria-pressed={showHints} onClick={() => {
+                setShowHints(!showHints)
+                saveHintsPreference(!showHints)
+              }}>Hints: {showHints ? 'On' : 'Off'}</button>
+              <button className="button" disabled={pending || loading} onClick={refresh}>Refresh table</button>
+              <span className={`live-status${liveConnected ? ' connected' : ''}`} aria-live="polite">
+                {liveConnected ? 'Live updates on' : 'Reconnecting to live updates…'}
+              </span>
+            </div>
           </header>
           {error && <p className="notice error-notice" role="alert">{error}</p>}
           {viewerSittingOut && <section className="panel" aria-label="Your seat status">
@@ -422,63 +570,24 @@ export function GamePage() {
           </p>}
           <div className="game-layout">
             <div className="game-main-column">
-              <PokerTableView state={state} game={state.game} />
-              {state.game && (
-                <GameControls
-                  state={state}
-                  pending={pending}
-                  secondsLeft={secondsLeft}
-                  showHints={showHints}
-                  onAction={(action, amount) => void act(action, amount)}
-                />
-              )}
-              {state.game?.turn_deadline && (
-                <p className="timer-message" role="status">
-                  {secondsLeft === null ? 'Turn timer active' : secondsLeft > 0 ? `${secondsLeft} seconds remaining` : 'Turn expired; checking or folding automatically.'}
-                </p>
-              )}
+              <PokerTableView state={state} game={state.game} seatActions={seatActions} />
+              {state.last_hand && <HandResult hand={state.last_hand} viewerId={state.viewer_id} />}
             </div>
-            <aside className="game-side-column">
-              <MyHandPanel game={state.game} viewerId={state.viewer_id} />
-              <section className="panel game-side-panel">
-                <div className="panel-heading"><h2>Last hand</h2><span className="eyebrow">{state.last_hand ? `#${state.last_hand.number}` : '—'}</span></div>
-                {state.last_hand ? (
-                  <>
-                    <p className="last-pot">{state.last_hand.pot.toLocaleString('en-US')} <span>chips</span></p>
-                    <div className="last-winners">
-                      {state.last_hand.winners.map(winner => (
-                        <p key={winner.user_id}><strong>{winner.username}</strong><span>+{winner.amount.toLocaleString('en-US')}</span></p>
-                      ))}
-                    </div>
-                    <div className="community-cards small-cards">
-                      {state.last_hand.board.map((card, index) => <PlayingCard key={`${card}-${index}`} code={card} />)}
-                    </div>
-                  </>
-                ) : <p className="muted">Completed hand results will appear here.</p>}
-              </section>
-              <section className="panel game-side-panel">
-                <div className="panel-heading"><h2>Hand guide</h2><Link to="/tutorial">Full rules</Link></div>
-                <ol className="hand-guide">
-                  {['Royal Flush', 'Straight Flush', 'Four of a Kind', 'Full House', 'Flush', 'Straight', 'Three of a Kind', 'Two Pair', 'One Pair', 'High Card'].map((hand, index) => (
-                    <li key={hand}><span>{index + 1}</span>{hand}</li>
-                  ))}
-                </ol>
-              </section>
-              {state.game && (
-                <section className="panel game-side-panel">
-                  <h2>Hand actions</h2>
-                  <ol className="action-history">
-                    {state.game.actions.slice(-8).reverse().map((action, index) => (
-                      <li key={`${action.username}-${action.kind}-${index}`}>
-                        <span>{action.username}</span>
-                        <strong>{action.kind}{action.amount ? ` · ${action.amount.toLocaleString('en-US')}` : ''}</strong>
-                      </li>
-                    ))}
-                    {!state.game.actions.length && <li className="muted">Blinds have been posted.</li>}
-                  </ol>
-                </section>
-              )}
-            </aside>
+            <div className="game-side-column">
+              <div className={`panel player-station${state.game ? ' has-controls' : ''}`}>
+                <MyHandPanel game={state.game} viewerId={state.viewer_id} />
+                {state.game && (
+                  <GameControls
+                    state={state}
+                    pending={pending}
+                    secondsLeft={secondsLeft}
+                    showHints={showHints}
+                    onAction={(action, amount) => void act(action, amount)}
+                  />
+                )}
+              </div>
+              <HandHistory history={history} />
+            </div>
           </div>
         </>
       ) : null}

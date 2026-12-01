@@ -35,6 +35,21 @@ def url(table):
     return reverse("tables:seat", args=[table.pk])
 
 
+def test_current_seat_tracks_join_and_leave(table, registered_client, guest_client):
+    current = reverse("tables:current-seat")
+    assert APIClient().get(current).status_code == 403
+    assert guest_client.get(current).status_code == 403
+    empty = registered_client.get(current)
+    assert empty.data == {"table_id": None}
+    assert "no-store" in empty["Cache-Control"]
+
+    assert registered_client.post(url(table), {}, format="json").status_code == 200
+    assert registered_client.get(current).data == {"table_id": table.pk}
+
+    assert registered_client.delete(url(table), {}, format="json").status_code == 200
+    assert registered_client.get(current).data == {"table_id": None}
+
+
 def test_join_debits_once_and_leave_refunds_once(table, registered_client, registered_user):
     before = table.last_activity_at
     for _ in range(2):
@@ -128,8 +143,9 @@ def test_other_table_requires_leaving_first(table, registered_user, registered_c
 
 
 def test_no_other_account_seat_or_wallet_exposed(table, registered_client):
-    other = get_user_model().objects.create_user(username="other-seat-player", chip_balance=500,
-                                                 disclaimer_accepted_at=timezone.now())
+    other = get_user_model().objects.create_user(
+        username="other-seat-player", chip_balance=500, disclaimer_accepted_at=timezone.now()
+    )
     join_table(table.pk, other.pk)
     result = registered_client.get(url(table))
     assert result.data["seat"] is None
@@ -188,8 +204,12 @@ def test_cleanup_skips_funded_seat(table, registered_user, rivr_admin):
 def test_concurrent_seating_preserves_money_and_capacity(scenario):
     assert connection.vendor == "postgresql"
     User = get_user_model()
-    users = [User.objects.create_user(username=f"seat-race-{i}", chip_balance=1000,
-                                     disclaimer_accepted_at=timezone.now()) for i in range(2)]
+    users = [
+        User.objects.create_user(
+            username=f"seat-race-{i}", chip_balance=1000, disclaimer_accepted_at=timezone.now()
+        )
+        for i in range(2)
+    ]
     table = make_table(users[0], player_count=1 if scenario == "last_seat" else 0)
     other = make_table(users[0])
     if scenario == "same_leave":

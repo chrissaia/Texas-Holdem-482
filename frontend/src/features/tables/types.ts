@@ -17,6 +17,8 @@ export type TableInput = {
   minimum_balance: number
   small_blind: number
   big_blind: number
+  bot_count: number
+  bot_difficulty: 'easy' | 'medium' | 'hard'
 }
 export type PokerTable = TableInput & {
   id: number
@@ -44,6 +46,7 @@ export type TableList = {
 export type GamePlayer = {
   user_id: number
   username: string
+  is_bot: boolean
   stack: number
   round_bet: number
   folded: boolean
@@ -79,7 +82,7 @@ export type ActivePokerGame = {
   turn_started_at: string | null
   turn_deadline: string | null
   players: GamePlayer[]
-  waiting_players: { user_id: number; username: string; stack: number; waiting: true }[]
+  waiting_players: { user_id: number; username: string; is_bot: boolean; stack: number; waiting: true }[]
   viewer: {
     user_id: number
     hole_cards: string[] | null
@@ -89,6 +92,25 @@ export type ActivePokerGame = {
   actions: { username: string; kind: string; amount: number; street: string }[]
 }
 
+export type GameActionEvent = {
+  id: number
+  hand_number: number
+  user_id: number
+  username: string
+  is_bot: boolean
+  kind: 'small_blind' | 'big_blind' | 'fold' | 'check' | 'call' | 'bet' |
+    'raise' | 'all_in' | 'timeout_check' | 'timeout_fold'
+  amount: number
+  street: ActivePokerGame['street']
+  bet_to: number | null
+}
+
+export type GameActionFeed = {
+  events: GameActionEvent[]
+  cursor: number
+  has_more: boolean
+}
+
 export type GameState = {
   viewer_id: number
   table: {
@@ -96,18 +118,21 @@ export type GameState = {
     name: string
     is_public: boolean
     status: PokerTable['status']
+    bot_count: number
+    bot_difficulty: PokerTable['bot_difficulty']
     max_players: number
     player_count: number
     small_blind: number
     big_blind: number
   }
   game: ActivePokerGame | null
+  action_feed?: GameActionFeed
   last_hand: {
     number: number
     pot: number
     winners: { user_id: number; username: string; amount: number; hand: string | null }[]
     board: string[]
   } | null
-  seated_players: { user_id: number; username: string; stack: number; is_sitting_out: boolean }[]
+  seated_players: { user_id: number; username: string; is_bot: boolean; stack: number; is_sitting_out: boolean }[]
   csrf_token: string
 }

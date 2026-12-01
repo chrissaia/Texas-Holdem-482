@@ -53,7 +53,17 @@ def _validate_exact_fields(data, allowed):
 @permission_classes([CanHostTable])
 def game_state(request, pk):
     """Return game information safe for this one seated player."""
-    state = get_game_state(pk, request.user.pk)
+    cursors = request.query_params.getlist("after_action_id")
+    if len(cursors) > 1:
+        raise ValidationError({"after_action_id": ["Supply one action cursor."]})
+    after_action_id = (
+        serializers.IntegerField(min_value=0, max_value=9_007_199_254_740_991)
+        .run_validation(cursors[0]) if cursors else None
+    )
+    state = get_game_state(
+        pk, request.user.pk, include_cash_out=True,
+        include_action_feed=True, after_action_id=after_action_id,
+    )
     state["csrf_token"] = get_token(request)
     return Response(state)
 
@@ -79,7 +89,7 @@ def game_action(request, pk):
     except GameConflict as error:
         raise GameConflictResponse(str(error)) from error
     state["csrf_token"] = get_token(request)
-    if detail:
+    if detail and "cash_out" not in state:
         return Response({"detail": detail, "game": state}, status=409)
     return Response(state)
 

@@ -14,85 +14,57 @@
 
 The workbook is a planning snapshot, not a live acceptance record. Only professor/CTO acceptance establishes Done. Owner names describe the supplied plan, not inferred commit authorship.
 
-## Feature guide
+## Automatic cleanup
 
-Historical feature measurements below are not the current full-application coverage. The retained S23 report image measures two cleanup files only; see [the scope correction](../../s23-coverage/README.md) and [current evidence](../../quality/README.md).
+`docker compose up -d cleanup-worker` starts automatic cleanup with the existing
+backend and PostgreSQL services. The full Compose stack also starts this worker
+by default. Check it with `docker compose logs -f cleanup-worker`. The worker
+checks every 30 seconds, even with no active browsers. The lobby reflects
+retired tables on its next fetch.
 
-Story 23 deletes selected old empty public tables through Django's existing admin.
-The default inactivity threshold I set is 30 minutes, approved by Kelechi for this
-implementation and pending peer review. Cleanup is manual; no scheduler runs.
+The default inactivity threshold is five minutes. To change it, set
+`TABLE_CLEANUP_INACTIVITY_MINUTES` to a positive whole number in the root
+`.env`, then run `docker compose up -d --force-recreate backend cleanup-worker`.
+A table exactly at the cutoff can be retired on a later sweep.
 
-## Try it
+To run a single sweep without waiting:
 
-1. From this Downloads checkout, run docker compose up -d.
-2. If you need a local administrator, run:
-   docker compose exec backend python manage.py createsuperuser
-   Choose your own local username and password.
-3. Sign in at http://localhost:5173/admin/.
-4. Open Tables > Poker tables, or /admin/tables/pokertable/.
-5. Select the tables to inspect, choose "Clean up selected old empty public
-   tables", and click Go.
-6. Review the confirmation page. Cancel makes no changes. Confirm cleanup
-   deletes only qualifying selected tables and reports deleted/skipped counts.
-7. Refresh /lobby. Deleted tables disappear on its next fetch.
+```bash
+docker compose exec backend python manage.py cleanup_poker_tables --once
+```
 
-For a quick demonstration, temporarily use TABLE_CLEANUP_INACTIVITY_MINUTES=1
-in your ignored local .env, then recreate the backend using:
+For native development, activate the backend virtual environment and run
+`python manage.py cleanup_poker_tables` from `backend/` after applying migrations.
 
-`docker compose up -d --force-recreate backend`
+## Eligibility and history
 
-Create two public tables through the app with a registered account, wait over
-one minute, and create a third fresh table. Select all three in admin cleanup:
-the older two should be deleted and the fresh third should survive. Change the
-setting back to 30 and recreate the backend after the demo. Your local .env is
-not changed by this implementation.
+- Scheduled cleanup considers inactive waiting tables, including private tables
+  without invitations and practice tables with only bot seats.
+- Human seats, active hands, pending cash-outs, and issued invitations block
+  cleanup. Disconnected players keep their reserved stacks under the existing
+  turn-timeout and sit-out policy.
+- Empty tables with completed hands or cash-out receipts are closed to preserve
+  history. Unused tables without history are deleted. Closed tables are
+  excluded from lobby results.
+- The worker uses the same table row lock as seating, gameplay, and invitation
+  writes. It skips locked rows and checks eligibility on later sweeps. Reads
+  never update the inactivity clock.
 
-## Rules and permissions
+## Manual admin action
 
-- Staff administrators need tables.delete_pokertable plus normal admin page
-  access; superusers already have these permissions.
-- Normal users, guests, inactive users, and staff without delete permission
-  cannot perform cleanup. Every browser confirmation retains Django CSRF checks.
-- Only selected public tables with zero players and waiting/closed status qualify.
-- last_activity_at must be strictly older than now minus the configured minutes.
-  A table exactly at the cutoff survives. created_at is not the activity clock.
-- Private, occupied, fresh, and playing tables survive.
-- The service locks selected rows in primary-key order, then rechecks eligibility.
-  Future seating/activity services must lock the same rows and write occupancy
-  and activity atomically. The current app has no gameplay/seating service:
-  occupancy remains server-owned and is not inferred from browser presence.
-- There is no automatic cleanup and no new public cleanup API. Browsing does not
-  refresh activity or cause deletion. Repeat cleanup is safe.
-- Each actual deletion is recorded in Django admin LogEntry with actor, table
-  ID/name, and cutoff. Logs and deletions share one transaction; failed batches
-  roll back. The normal Django admin recent-actions panel shows deletion logs.
-- Existing general-purpose Django admin deletion controls are separate from the
-  S23 cleanup action and do not apply these eligibility rules.
+At `/admin/tables/pokertable/`, select public tables and choose
+**Clean up selected old empty public tables**. A staff account with
+`tables.delete_pokertable` must confirm the selection through the existing
+CSRF-protected form. The action uses the same safety checks and records
+deletions or closures in Django's admin audit log.
 
-## Files and tests
+Run cleanup tests against the separate test database:
 
-tables/cleanup.py has the permission guard, configuration validation,
-transactional row locking, eligibility checks, audit, and deletion result.
-tables/admin.py integrates the action and confirmation template.
-No user/table models or migrations were changed.
+```bash
+docker compose exec backend pytest tables/tests/test_cleanup.py -q
+```
 
-Run S23 tests only:
-`docker compose exec backend pytest tables/tests/test_cleanup.py -v`
-
-Run the required backend checks and full measured coverage:
-`docker compose exec backend python manage.py check`
-`docker compose exec backend python manage.py makemigrations --check --dry-run`
-`docker compose exec backend pytest --cov --cov-report=term-missing --cov-report=html`
-
-Tests use a separate PostgreSQL test database. They cover eligibility and exact
-cutoff boundaries, alternate/invalid configuration, selection scope, repeat runs,
-admin/service permissions, CSRF, escaped names, preview and confirmation, failed
-batch rollback, audit records, the real lobby/detail API, concurrent activity/
-occupancy changes under actual PostgreSQL locks, and competing cleanup requests.
-Professor acceptance remains pending.
-
-
-## Measured verification
+## Historical verification of manual cleanup
 
 - Django system check passed; migration drift check reported no changes.
 - All 213 backend tests passed, including 37 S23 cleanup tests.
@@ -112,6 +84,3 @@ Professor acceptance remains pending.
   No JavaScript page errors occurred. Visually inspected confirmation and lobby.
 - Removed the temporary demo user, its remaining tables/logs, and temporary
   credentials after verification. Existing user data was not selected for cleanup.
-
-For review, try the documented admin flow using your own local account and demo
-tables. No implementation commits or pushes were made by the assistant.
