@@ -420,7 +420,7 @@ def test_resume_only_changes_the_requesting_seat():
 def test_worker_checks_for_free_and_excludes_afk_seat_from_next_hand():
     table, users, hand = start_heads_up(max_players=4)
     third = get_user_model().objects.create_user(
-        username="ready-third", chip_balance=1000, disclaimer_accepted_at=timezone.now()
+        username="ready-third", chip_balance=1_000, disclaimer_accepted_at=timezone.now()
     )
     join_table(table.pk, third.pk)
     apply_game_action(table.pk, hand.turn_user_id, "call")

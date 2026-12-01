@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { ApiError } from '../../api/client'
+import { AdRewards } from '../profile/AdRewards'
 import { listTables } from './api'
 import { LobbyTableList } from './LobbyTableList'
 import { PrivateTablesPage } from './PrivateTablesPage'
@@ -12,7 +13,10 @@ import './lobby.css'
 const format = (amount: number) => amount.toLocaleString('en-US')
 const advancedFilters = ['min_buy_in', 'max_buy_in', 'big_blind', 'max_players']
 
-export function LobbyPage({ view = 'public' }: { view?: 'public' | 'mine' }) {
+export function LobbyPage({ view = 'public', accountId }: {
+  view?: 'public' | 'mine'
+  accountId?: number
+} = {}) {
   const [params] = useSearchParams()
   const tabSearch = params.toString()
   const mine = view === 'mine'
@@ -31,12 +35,12 @@ export function LobbyPage({ view = 'public' }: { view?: 'public' | 'mine' }) {
           <Link to={{ pathname: '/tables/private', search: tabSearch }} aria-current={mine ? 'page' : undefined}>My Tables</Link>
         </nav>
       </header>
-      {mine ? <PrivateTablesPage /> : <PublicGames />}
+      {mine ? <PrivateTablesPage /> : <PublicGames accountId={accountId} />}
     </div>
   )
 }
 
-function PublicGames() {
+function PublicGames({ accountId }: { accountId?: number }) {
   const [params, setParams] = useSearchParams()
   const [attempt, setAttempt] = useState(0)
   const joining = useTableJoin()
@@ -85,6 +89,7 @@ function PublicGames() {
 
   return (
     <>
+      <AdRewards key={accountId} placement="lobby" />
       <section className="panel lobby-controls" aria-label="Browse public games">
         <div className="lobby-search-controls">
           <form className="form-field" onSubmit={event => {

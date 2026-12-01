@@ -6,7 +6,7 @@ import { SeatPanel } from './SeatPanel'
 import type { PokerTable } from './types'
 
 const table: PokerTable = { id: 1, name: 'Test table', host: { id: 1, username: 'host' }, is_public: true, max_players: 2, buy_in: 100, minimum_balance: 200, small_blind: 5, big_blind: 10, bot_count: 0, bot_difficulty: 'medium', player_count: 0, status: 'waiting', created_at: '', last_activity_at: '' }
-const status = { table_id: 1, table_status: 'waiting', player_count: 0, chip_balance: 1000, seat: null, can_leave: true, other_table_id: null, disclaimer_accepted: true, csrf_token: 'server-token' }
+const status = { table_id: 1, table_status: 'waiting', player_count: 0, chip_balance: 1000, disclaimer_accepted: true, seat: null, can_leave: true, other_table_id: null, csrf_token: 'server-token' }
 const funded = { ...status, player_count: 1, chip_balance: 900, seat: { id: 1, buy_in: 100, stack: 100 } }
 const response = (body: unknown, code = 200) => new Response(JSON.stringify(body), { status: code })
 const refresh = vi.fn()
@@ -92,7 +92,7 @@ test('server rejection after a stale balance is visible and the seat refreshes a
   fireEvent.click(await screen.findByRole('button', { name: /Join & Play/ }))
   expect(await screen.findByRole('alert')).toHaveTextContent('at least 200')
   await waitFor(() => expect(screen.getByRole('button', { name: /Join & Play/ })).toBeDisabled())
-  expect(screen.queryByRole('button', { name: 'Refresh seat' })).not.toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Refresh seat' })).toBeEnabled()
   expect(refresh).not.toHaveBeenCalled()
 })
 
@@ -161,4 +161,75 @@ test('a seat taken in another tab is discovered automatically on focus', async (
   fireEvent(window, new Event('focus'))
   expect(await screen.findByRole('link', { name: 'Open poker table' })).toBeVisible()
   expect(sync).toHaveBeenLastCalledWith(funded)
+})
+
+test('S3: joining a playing table saves disclaimer acceptance before buying in', async () => {
+  let accepted = false
+  const fetch = vi.fn((path: string, init?: RequestInit) => {
+    if (path === '/api/auth/disclaimer/') {
+      accepted = true
+      return Promise.resolve(response({ state: 'registered', disclaimer_accepted: true, csrf_token: 'server-token' }))
+    }
+    if (init?.method === 'POST') {
+      return Promise.resolve(response({ ...funded, table_status: 'playing', player_count: 2 }))
+    }
+    return Promise.resolve(response({ ...status, table_status: 'playing', player_count: 1, disclaimer_accepted: accepted }))
+  })
+  vi.stubGlobal('fetch', fetch)
+  render(page(true, { ...table, status: 'playing' }))
+  expect(await screen.findByText(/asked to accept the play-money disclaimer/)).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: /Join & Play/ }))
+  const dialog = await screen.findByRole('dialog', { name: 'Before you take a seat' })
+  expect(dialog).toHaveTextContent('no real-world monetary value')
+
+  const accept = screen.getByRole('button', { name: 'I accept' })
+  expect(accept).toBeDisabled()
+  fireEvent.click(screen.getByRole('checkbox', { name: /minimum age requirement/ }))
+  fireEvent.click(accept)
+  expect(await screen.findByRole('heading', { name: 'Game screen' })).toBeInTheDocument()
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  const posts = fetch.mock.calls.filter(([, init]) => init?.method === 'POST')
+  expect(posts).toHaveLength(2)
+  expect(posts[0][0]).toBe('/api/auth/disclaimer/')
+  expect(posts[0][1]).toMatchObject({ body: '{}', headers: { 'X-CSRFToken': 'server-token' } })
+  expect(posts[1][0]).toBe('/api/tables/1/seat/')
+})
+
+test('S3: closing the disclaimer does not join', async () => {
+  const fetch = vi.fn((_path: string, _init?: RequestInit) =>
+    Promise.resolve(response({ ...status, disclaimer_accepted: false })),
+  )
+  vi.stubGlobal('fetch', fetch)
+  render(page())
+  fireEvent.click(await screen.findByRole('button', { name: /Join & Play/ }))
+  await screen.findByRole('dialog')
+  fireEvent.click(screen.getByRole('button', { name: 'Not now' }))
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  expect(fetch.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(false)
+})
+
+test('S3: a server disclaimer refusal opens the dialog instead of an error', async () => {
+  vi.stubGlobal('fetch', vi.fn((_path: string, init?: RequestInit) => Promise.resolve(
+    init?.method === 'POST'
+      ? response({ detail: 'Accept the play-money disclaimer before joining a table.', code: 'disclaimer_required' }, 403)
+      : response(status),
+  )))
+  render(page())
+  fireEvent.click(await screen.findByRole('button', { name: /Join & Play/ }))
+  expect(await screen.findByRole('dialog')).toBeInTheDocument()
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+})
+
+test('S3: a failed acceptance shows an error and keeps the dialog open', async () => {
+  vi.stubGlobal('fetch', vi.fn((path: string) => Promise.resolve(
+    path === '/api/auth/disclaimer/'
+      ? response({ detail: 'Server error' }, 500)
+      : response({ ...status, disclaimer_accepted: false }),
+  )))
+  render(page())
+  fireEvent.click(await screen.findByRole('button', { name: /Join & Play/ }))
+  fireEvent.click(await screen.findByRole('checkbox'))
+  fireEvent.click(screen.getByRole('button', { name: 'I accept' }))
+  expect(await screen.findByRole('alert')).toHaveTextContent('could not save your acceptance')
+  expect(screen.getByRole('dialog')).toBeInTheDocument()
 })

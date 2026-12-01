@@ -1,5 +1,20 @@
 # Shared foundation and handoff
 
+## S28 in-app moderation milestone
+
+Kelechi's `/moderation` dashboard uses staff-only `/api/moderation/` routes in
+`core.moderation`. User/table reads and writes additionally require their Django
+view/change model permissions; audit reads require `admin.view_logentry`.
+Writes require CSRF, a reason and expected state. Regular unseated accounts can
+be suspended/reactivated; self/admin targets are protected. Empty non-playing
+tables can close/reopen under the same table lock as seating. No funds are moved.
+Changes and existing Django LogEntry audit rows commit atomically. Every response
+is private/no-store; no email, password or wallet fields are returned.
+Creation-context adds top-level `is_admin` for the current viewer's navigation;
+public `{id, username}` host shapes are unchanged. No models/migrations change.
+Gameplay management and forced seat settlement remain engine dependencies.
+See [S28 guide](../team/kelechi/s28-admin-dashboard.md) for access, API and demo.
+
 ## Implemented interfaces
 
 - User: `accounts.User`, Django `AbstractUser` with avatar, chip balance, and reward timestamps. Its primary key is an integer (`BigAutoField`). Finn owns account validation, uniqueness policies, registration, login/logout, guest representation, and the eventual session endpoint. Usernames and non-blank emails are unique case-insensitively at the database level; see the accounts section below.
@@ -24,6 +39,7 @@ Every response returns the session contract, including the current `csrf_token` 
 {"state": "anonymous" | "guest" | "registered",
  "user": {"id": 1, "username": "...", "email": "...", "is_admin": false} | null,
  "guest": {"name": "..."} | null,
+ "disclaimer_accepted": true | false,
  "csrf_token": "..."}
 ```
 
@@ -34,6 +50,14 @@ Registration runs inside `accounts.services.register_user`, a single transaction
 Shared pytest fixtures live in `backend/conftest.py`: `registered_user`, `rivr_admin` (a superuser), `registered_client`, `rivr_admin_client`, and `guest_client`. The clients sign in through the real endpoints with CSRF enforced. They are named to avoid pytest-django's built-in `admin_user`/`admin_client`.
 
 Open decisions: these username, guest-name, and guest-lifetime rules are Finn's implementation choices pending team agreement. Login rate limiting is not implemented.
+
+## S3 play-money disclaimer
+
+Finn owns the disclaimer. `accounts.User.disclaimer_accepted_at` (migration `accounts.0004`) is null until the account accepts. `POST /api/auth/disclaimer/` takes an empty JSON object `{}` and enforces CSRF. It records acceptance and returns the session contract with `disclaimer_accepted: true`. The first acceptance time is kept, so repeating the request is safe. Guests are stored only in the session (`guest_disclaimer_accepted`), and that is cleared on logout or login, so an account always accepts for itself. Anonymous callers get 403, and a non-empty body gets 400.
+
+Seating (S15) depends on this. `join_table` refuses a new seat with HTTP 403 `{"detail": "...", "code": "disclaimer_required"}` until the account has accepted, and moves no chips. Leaving and already-held seats are not affected. The seat payload adds `disclaimer_accepted`. Table tests use `backend/tables/tests/conftest.py`, which overrides `registered_user` with an account that has already accepted. Users created directly in tests must set `disclaimer_accepted_at` before they join.
+
+Open decisions: the disclaimer text has no version number, so changing it does not ask players to accept again. The age statement is self-declared, and no birth date is stored.
 
 ## S13 public-table creation
 
@@ -107,7 +131,7 @@ Coordinate user field and migration changes before implementation. Royal and Kel
 
 ## Scope and known document differences
 
-The system design’s 60% coverage baseline is superseded for Sprint 1 by above 80% statement and above 50% branch coverage. Privacy options, bots, and social features beyond S19 friends remain future work. S13 now has a working form/API and tests; professor acceptance remains pending. S10 now provides real public browsing, filters, sorting, and pagination; other owners’ stories remain separate. The Create Table layout uses inspected Figma frame 12:1619, adapting private/bot areas to the approved public-only scope.
+The system design’s 60% coverage baseline is superseded for Sprint 1 by the above-80% statement and above-50% branch-coverage target. S13 has a working form/API and tests; S10 provides public browsing, filters, sorting, and pagination; S21 provides online-friend status, direct messaging, and table chat. Iteration 3 gameplay and isolated practice bots are implemented as described below. Professor acceptance remains pending, and other owners’ story ownership remains separate. The Create Table layout uses inspected Figma frame 12:1619.
 
 ## S5/S14/S29 profiles and virtual chips
 

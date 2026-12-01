@@ -6,9 +6,9 @@ import type { SeatStatus } from './api'
 import type { PokerTable } from './types'
 import { useTableJoin } from './useTableJoin'
 
-/** Reserve the server-defined buy-in, with the final check performed on the server. */
 export function SeatPanel({ table, onSync }: {
-  table: PokerTable; onSync: (status: SeatStatus) => void
+  table: PokerTable
+  onSync: (status: SeatStatus) => void
 }) {
   const { registered, loading: identityLoading, refresh: refreshProfile } = useProfile()
   const { join, joiningTableId, joinError, disclaimer } = useTableJoin()
@@ -61,23 +61,27 @@ export function SeatPanel({ table, onSync }: {
       refreshProfile()
     } catch (reason) {
       setLeaveError(reason instanceof Error ? reason.message : 'Your seat could not be changed.')
-    } finally { setLeaving(false) }
+    } finally {
+      setLeaving(false)
+    }
   }
 
   if (identityLoading) return <p role="status">Checking your account…</p>
   if (!registered) return <p className="notice"><Link to="/login">Sign in</Link> with a registered account to join this table.</p>
+
   const error = leaveError || joinError?.message || loadError
   const tableStatus = status?.table_status ?? table.status
   const practice = table.bot_count > 0
   const required = Math.max(table.buy_in, table.minimum_balance)
   const insufficient = !practice && status !== null && status.chip_balance < required
+
   return <section className="seat-panel" aria-label="Your seat">
     <h2>Your seat</h2>
     {error && <p role="alert" className="notice error-notice">{error}</p>}
     {!status && (loadError
       ? <button type="button" className="button" onClick={() => {
         setLoadError('')
-        setAttempt(n => n + 1)
+        setAttempt(value => value + 1)
       }}>Try again</button>
       : <p role="status">Checking your seat…</p>)}
     {status && <>
@@ -99,24 +103,35 @@ export function SeatPanel({ table, onSync }: {
         {!practice && tableStatus === 'playing' && status.can_leave && <p className="field-hint">
           You can leave now; remaining table chips return to your wallet.
         </p>}
-      </> : status.other_table_id ? <p className="notice">You already have a seat. <Link to={`/tables/${status.other_table_id}/play`}>Return to your game</Link></p> : <>
+      </> : status.other_table_id ? <p className="notice">
+        You already have a seat. <Link to={`/tables/${status.other_table_id}/play`}>Return to your game</Link>
+      </p> : <>
         <p className="field-hint">
           {practice
             ? `Joining adds ${table.buy_in.toLocaleString('en-US')} practice chips. They never affect your wallet.`
             : `Joining reserves ${table.buy_in.toLocaleString('en-US')} chips from your wallet. Leaving the waiting table returns them.`}
         </p>
-        {insufficient && <p className="notice">You need at least {required.toLocaleString('en-US')} chips to join. <Link to="/rewards">Get chips</Link></p>}
-        <button className="button primary" disabled={pending || !!loadError || insufficient || tableStatus === 'closed' || status.player_count >= table.max_players} onClick={() => {
-          setLeaveError('')
-          void join(table.id)
-        }}>
+        {insufficient && <p className="notice">
+          You need at least {required.toLocaleString('en-US')} chips to join. <Link to="/rewards">Get chips</Link>
+        </p>}
+        <button className="button primary"
+          disabled={pending || !!loadError || insufficient || tableStatus === 'closed' || status.player_count >= table.max_players}
+          onClick={() => {
+            setLeaveError('')
+            void join(table.id)
+          }}>
           Join &amp; Play · {table.buy_in.toLocaleString('en-US')} {practice ? 'practice chips' : 'chips'}
         </button>
+        {!status.disclaimer_accepted && <p className="field-hint">You’ll be asked to accept the play-money disclaimer before joining.</p>}
         {tableStatus === 'playing' && <p className="field-hint">You can join now; you will be dealt into the next hand.</p>}
         {tableStatus === 'closed' && <p className="field-hint">This table is not accepting players right now.</p>}
         {status.player_count >= table.max_players && <p className="field-hint">This table is full.</p>}
       </>}
     </>}
+    {status && <button className="button" disabled={pending || !!loadError} onClick={() => {
+      setLoadError('')
+      setAttempt(value => value + 1)
+    }}>Refresh seat</button>}
     {pending && <p role="status">Saving your seat…</p>}
     {disclaimer}
   </section>

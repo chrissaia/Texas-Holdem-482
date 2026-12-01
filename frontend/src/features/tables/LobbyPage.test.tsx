@@ -11,6 +11,7 @@ import {
 } from '@testing-library/react'
 import { MemoryRouter, useNavigate } from 'react-router-dom'
 import { afterEach, expect, test, vi } from 'vitest'
+import { stubFetch } from '../../test/fetch'
 import { AppRoutes } from '../../App'
 
 // Background rewards are tested separately; keep table API fixtures scoped here.
@@ -81,14 +82,18 @@ function setup(
       return Promise.resolve(
         url.pathname.includes('creation-context')
           ? respond(options.anonymous ? { ...context, host: null } : context)
-          : url.pathname === '/api/tables/12/seat/'
+          : url.pathname.endsWith('/seat/')
             ? options.seat?.(init) ?? respond(seatStatus)
+            : url.pathname.startsWith('/api/messages/tables/')
+              ? respond({ table_id: blue.id, can_post: false, player_count: blue.player_count, messages: [], csrf_token: 'test-csrf' })
             : url.pathname === '/api/profile/'
               ? respond({ id: host.id, username: host.username, avatar_url: null, chip_balance: 2000, starting_chips_granted_at: null, daily_reward: { amount: 500, available: false, next_claim_at: null }, csrf_token: 'test-csrf' })
-              : handler(url, init),
+              : url.pathname === '/api/profile/ads/'
+                ? respond({ ads: [], daily_limit: 3, remaining: 3 })
+                : handler(url, init),
       )
     })
-  vi.stubGlobal('fetch', fetch)
+  stubFetch(fetch)
   vi.stubGlobal('WebSocket', undefined)
   render(
     <MemoryRouter initialEntries={[path]}>

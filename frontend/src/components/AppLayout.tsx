@@ -7,7 +7,9 @@ import type { ProfileSummary } from "../features/profile/types";
 import "../features/profile/profile.css";
 import type { ReactNode } from "react";
 import { Link, useLocation } from "react-router-dom";
+import { AdminLink } from "../features/moderation/AdminLink";
 import type { Host } from "../features/tables/types";
+import { FriendsOnline } from "../features/friends/FriendsOnline";
 import logo from "../assets/figma/geometric-chip-mark.svg";
 import house from "../assets/figma/house.svg";
 import spade from "../assets/figma/spade.svg";
@@ -25,7 +27,7 @@ import avatarSmall from "../assets/figma/avatar-surface1.svg";
 import online from "../assets/figma/online-presence.svg";
 import search from "../assets/figma/search.svg";
 import bell from "../assets/figma/bell.svg";
-import chevron from "../assets/figma/chevron-down.svg";
+import { ProfileMenu } from "./ProfileMenu";
 
 const navigation = [
   ["Play Poker", spade],
@@ -45,10 +47,16 @@ export function AppLayout({
   host,
   summary,
   children,
+  onSignedOut,
+  canManageAds = false,
+  isAdmin = false,
 }: {
   host: Host | null;
   summary?: ProfileSummary | null;
   children: ReactNode;
+  onSignedOut: () => void;
+  canManageAds?: boolean;
+  isAdmin?: boolean;
 }) {
   const { pathname } = useLocation();
   const playing = /^\/tables\/\d+\/play\/?$/.test(pathname);
@@ -84,6 +92,7 @@ export function AppLayout({
               Leaderboard: "/leaderboard",
               Statistics: "/statistics",
               Tutorial: "/tutorial",
+              Messages: "/messages",
             };
             const route = routes[label];
             const active =
@@ -112,13 +121,15 @@ export function AppLayout({
               </span>
             );
           })}
+          <AdminLink isAdmin={!!host && isAdmin} className="nav-item" />
         </nav>
         <div className="sidebar-note">
           <Link className="eyebrow" to="/disclaimer">PLAY MONEY ONLY</Link>
           <p>All stakes use virtual chips.</p>
+          <Link to="/disclaimer">Read the disclaimer</Link>
         </div>
         <div className="account-summary">
-          <div className="avatar avatar-large">
+          <Link to={host ? "/settings" : "/login"} aria-label={host ? "Edit profile and avatar" : "Sign in to your account"} className="avatar avatar-large">
             <img
               src={account?.avatar_url || avatar}
               alt=""
@@ -128,7 +139,7 @@ export function AppLayout({
             />
             {!account?.avatar_url && <span>{initials}</span>}
             {host && <img className="presence" src={online} alt="Signed in" />}
-          </div>
+          </Link>
           {host && account && (
             <Link className="shell-balance" to="/rewards">
               {account.chip_balance.toLocaleString("en-US")} virtual chips
@@ -153,11 +164,15 @@ export function AppLayout({
           </div>
           <div className="account-controls">
             <Link className="mobile-lobby-link" to="/play">Play</Link>
+            <AdminLink isAdmin={!!host && isAdmin} className="mobile-settings-link" />
             <Link className="mobile-lobby-link" to="/lobby">
               Lobby
             </Link>
             <Link className="mobile-settings-link" to="/friends">
               Friends
+            </Link>
+            <Link className="mobile-settings-link" to="/messages">
+              Messages
             </Link>
             <Link className="mobile-settings-link" to="/rewards">
               Chips
@@ -180,6 +195,7 @@ export function AppLayout({
             <span className="unavailable" title="Notifications coming later">
               <img src={bell} alt="Notifications unavailable" />
             </span>
+            {host && <FriendsOnline key={host.id} />}
             {host && account && (
               <Link className="shell-balance" to="/rewards">
                 {account.chip_balance.toLocaleString("en-US")} chips
@@ -188,7 +204,8 @@ export function AppLayout({
             <span className="account-label">
               {host?.username || "Welcome to RIVR"}
             </span>
-            <div className="avatar avatar-small">
+            <ProfileMenu key={`${host?.id ?? "anonymous"}:${pathname}`} signedIn={!!host} canManageAds={canManageAds} onSignedOut={onSignedOut}>
+            <span className="avatar avatar-small">
               <img
                 src={account?.avatar_url || avatarSmall}
                 alt=""
@@ -197,8 +214,8 @@ export function AppLayout({
                 }
               />
               {!account?.avatar_url && <span>{initials}</span>}
-            </div>
-            <img src={chevron} alt="" />
+            </span>
+            </ProfileMenu>
           </div>
         </header>
         <main id="main-content" className="page-content">

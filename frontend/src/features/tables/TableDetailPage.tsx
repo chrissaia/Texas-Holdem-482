@@ -8,6 +8,7 @@ import { getTable } from './api'
 import type { SeatStatus } from './api'
 import { InvitationPanel } from './InvitationPanel'
 import { SeatPanel } from './SeatPanel'
+import { TableChat } from '../messages/TableChat'
 import type { PokerTable } from './types'
 
 /** Render the table detail page interface and its current state. */
@@ -89,6 +90,7 @@ function TableRecord({ id }: { id: string }) {
           {!table.is_public && <InvitationPanel table={table} />}
           <SeatPanel table={table} onSync={syncTable} />
           <p className="field-hint">Join this table to play. Players who arrive during a hand are dealt into the next one.</p>
+          <TableChat tableId={table.id} />
         </section>
       )}
     </>
