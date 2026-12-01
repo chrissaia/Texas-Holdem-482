@@ -10,6 +10,8 @@ export type ProfileState = {
   loading: boolean
   error: string
   profile: Profile | null
+  walletBalance?: number
+  syncWallet?: (userId: number, chips: number) => void
   token: string
   refresh: () => void
   update: (profile: Profile) => void

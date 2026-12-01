@@ -53,6 +53,26 @@ def test_game_state_shows_only_viewers_private_cards():
     assert len(hand.deck) == 48
 
 
+def test_join_response_reports_stack_after_posting_the_blind():
+    newcomer = get_user_model().objects.create_user(
+        username="blind-test-player", chip_balance=1000,
+        disclaimer_accepted_at=timezone.now(),
+    )
+    waiting_table = PokerTable.objects.create(
+        host=newcomer, name="Blind test", max_players=2, buy_in=100,
+        minimum_balance=100, small_blind=5, big_blind=10,
+    )
+    opponent = get_user_model().objects.create_user(
+        username="blind-test-opponent", chip_balance=1000,
+        disclaimer_accepted_at=timezone.now(),
+    )
+    join_table(waiting_table.pk, opponent.pk)
+    joined = join_table(waiting_table.pk, newcomer.pk)
+    assert joined["chip_balance"] == 900
+    assert joined["seat"]["buy_in"] == 100
+    assert joined["seat"]["stack"] == TableSeat.objects.get(user=newcomer).stack == 90
+
+
 def test_only_a_committed_human_action_refreshes_activity():
     table, _, hand = start_heads_up()
     before = timezone.now() - timedelta(minutes=6)

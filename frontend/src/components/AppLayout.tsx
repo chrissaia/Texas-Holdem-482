@@ -60,8 +60,9 @@ export function AppLayout({
 }) {
   const { pathname } = useLocation();
   const playing = /^\/tables\/\d+\/play\/?$/.test(pathname);
-  const { profile } = useProfile();
+  const { profile, walletBalance } = useProfile();
   const account = profile || summary;
+  const chips = walletBalance ?? account?.chip_balance;
   const initials = host?.username.slice(0, 2).toUpperCase() || "-";
   return (
     <div className="app-shell">
@@ -140,9 +141,9 @@ export function AppLayout({
             {!account?.avatar_url && <span>{initials}</span>}
             {host && <img className="presence" src={online} alt="Signed in" />}
           </Link>
-          {host && account && (
+          {host && chips !== undefined && (
             <Link className="shell-balance" to="/rewards">
-              {account.chip_balance.toLocaleString("en-US")} virtual chips
+              {chips.toLocaleString("en-US")} virtual chips
             </Link>
           )}
           <p>{host?.username || "Not signed in"}</p>
@@ -196,9 +197,9 @@ export function AppLayout({
               <img src={bell} alt="Notifications unavailable" />
             </span>
             {host && <FriendsOnline key={host.id} />}
-            {host && account && (
+            {host && chips !== undefined && (
               <Link className="shell-balance" to="/rewards">
-                {account.chip_balance.toLocaleString("en-US")} chips
+                {chips.toLocaleString("en-US")} chips
               </Link>
             )}
             <span className="account-label">

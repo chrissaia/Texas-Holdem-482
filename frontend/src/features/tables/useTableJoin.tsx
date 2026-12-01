@@ -7,7 +7,7 @@ import { changeSeat, getSeat } from './api'
 
 export function useTableJoin({ replace = false } = {}) {
   const navigate = useNavigate()
-  const { refresh: refreshProfile } = useProfile()
+  const { refresh: refreshProfile, syncWallet } = useProfile()
   const [joiningTableId, setJoiningTableId] = useState<number | null>(null)
   const [joinError, setJoinError] = useState<{
     tableId: number
@@ -43,7 +43,7 @@ export function useTableJoin({ replace = false } = {}) {
     let token = ''
     let openingGame = false
     try {
-      const status = await getSeat(tableId)
+      let status = await getSeat(tableId)
       if (!mounted.current) return
       if (!status.seat) {
         if (status.other_table_id !== null) {
@@ -59,9 +59,10 @@ export function useTableJoin({ replace = false } = {}) {
           requireConsent(tableId, token)
           return
         }
-        await changeSeat(tableId, 'POST', token)
+        status = await changeSeat(tableId, 'POST', token)
       }
-      refreshProfile()
+      if (syncWallet) syncWallet(status.viewer_id, status.chip_balance)
+      else refreshProfile()
       if (mounted.current) {
         void navigate(`/tables/${tableId}/play`, { replace })
         openingGame = true

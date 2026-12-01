@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { ApiError } from '../../api/client'
+import { useProfile } from '../profile/context'
 import { changeSeat, gameUpdatesUrl, getGame, submitGameAction, resumeGamePlay } from './api'
 import { GameHints } from './GameHints'
 import { actionLabel, chips, STREET_NAMES, useGameActions } from './gameActions'
@@ -360,6 +361,7 @@ function GameControls({ state, onAction, pending, secondsLeft, showHints }: {
 export function GamePage() {
   const { id = '' } = useParams()
   const finishCashOut = useCashOut()
+  const { walletBalance } = useProfile()
   const [state, setState] = useState<GameState | null>(null)
   const [error, setError] = useState('')
   const [leaveError, setLeaveError] = useState('')
@@ -612,7 +614,8 @@ export function GamePage() {
           </header>
           <section className="panel game-leave" aria-label="Leave the table">
             <div>
-              <strong>Table stack · {state.viewer_seat.stack.toLocaleString('en-US')} chips</strong>
+              <strong>{state.table.bot_count > 0 ? 'Practice stack' : 'Table stack'} · {chips(state.viewer_seat.stack)} chips</strong>
+              {walletBalance !== undefined && <p>Wallet · {chips(walletBalance)} chips</p>}
               <p className="muted">
                 {state.table.bot_count > 0
                   ? 'Practice chips are discarded when you leave.'

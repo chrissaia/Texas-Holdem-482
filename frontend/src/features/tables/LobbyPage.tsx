@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react'
 import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import { ApiError } from '../../api/client'
 import { AdRewards } from '../profile/AdRewards'
-import { useProfile } from '../profile/context'
 import { listTables } from './api'
 import { LobbyTableList } from './LobbyTableList'
 import { PrivateTablesPage } from './PrivateTablesPage'
@@ -42,7 +41,6 @@ export function LobbyPage({ view = 'public', accountId }: {
 }
 
 function PublicGames({ accountId }: { accountId?: number | null }) {
-  const { profile } = useProfile()
   const cashOut = (useLocation().state as { cashOut?: CashOutResult } | null)?.cashOut
   const [params, setParams] = useSearchParams()
   const [attempt, setAttempt] = useState(0)
@@ -98,7 +96,7 @@ function PublicGames({ accountId }: { accountId?: number | null }) {
           <strong>{cashOut.cash_out.is_practice
             ? 'Left practice table. Practice chips were discarded.'
             : `Cashed out ${format(cashOut.cash_out.chips)} chips.`}</strong>
-          {' '}Wallet balance: {format(profile?.chip_balance ?? cashOut.chip_balance)} chips.
+          {' '}Wallet after cash-out: {format(cashOut.chip_balance)} chips.
         </p>
       )}
       <section className="panel lobby-controls" aria-label="Browse public games">

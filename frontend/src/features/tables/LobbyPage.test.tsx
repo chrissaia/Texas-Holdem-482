@@ -39,6 +39,7 @@ const blue: PokerTable = {
 }
 const seatStatus = {
   table_id: blue.id, table_status: 'waiting', player_count: blue.player_count,
+  viewer_id: host.id,
   chip_balance: 2000, seat: null, can_leave: true, other_table_id: null,
   disclaimer_accepted: true, csrf_token: 'test-csrf',
 }
@@ -351,6 +352,26 @@ test('full and playing statuses are distinct and filters show only implemented o
 
 const seatPosts = (fetch: ReturnType<typeof vi.fn>) =>
   fetch.mock.calls.filter(([path, init]) => path === '/api/tables/12/seat/' && init?.method === 'POST')
+
+test('the confirmed buy-in updates the visible wallet while the profile refresh is pending', async () => {
+  let joined = false
+  setup(url => url.pathname.endsWith('/game/') ? respond(game) : respond(results()), '/lobby', {
+    profile: () => joined ? new Promise(() => {}) : respond({
+      ...host, avatar_url: null, chip_balance: 2000,
+      daily_reward: { amount: 500, available: false, next_claim_at: null },
+    }),
+    seat: init => {
+      if (init?.method !== 'POST') return respond(seatStatus)
+      joined = true
+      return respond({ ...seatStatus, seat: fundedSeat, chip_balance: 1000 })
+    },
+  })
+  await screen.findByRole('link', { name: '2,000 virtual chips' })
+  fireEvent.click(await screen.findByRole('button', { name: 'Join & Play at Blue Hour' }))
+  await screen.findByRole('heading', { name: blue.name })
+  expect(screen.getByRole('link', { name: '1,000 virtual chips' })).toBeVisible()
+  expect(screen.getByText('Wallet · 1,000 chips')).toBeVisible()
+})
 
 test.each([1400, 600])('leaving a waiting game confirms %s chips and immediately updates the wallet', async chips => {
   let wallet = 1500
