@@ -13,3 +13,13 @@
 }
 .ad-manager-numbers { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: 12px; }
 .ad-manager label.ad-manager-check { display: flex; align-items: center; gap: 8px; }
+.ad-manager .ad-manager-check input[type="checkbox"] {
+  width: 1rem; height: 1rem; padding: 0; margin: 0; flex: 0 0 auto;
+}
+.ad-stats-scroll { overflow-x: auto; }
+.ad-stats-table { width: 100%; border-collapse: collapse; }
+.ad-stats-table th, .ad-stats-table td {
+  padding: 12px; text-align: left; border-bottom: 1px solid var(--border);
+}
+.ad-stats-table thead th { color: var(--muted); }
+.ad-stats-table th:nth-child(n+3), .ad-stats-table td:nth-child(n+3) { text-align: right; }
