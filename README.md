@@ -63,6 +63,25 @@ docker compose stop
 
 After frontend dependency changes, run `docker compose exec frontend npm ci`; the container has a separate dependency volume.
 
+## Automatic table cleanup
+
+Compose starts the `cleanup-worker` service with the rest of the stack. It sweeps
+every 30 seconds and retires eligible tables after five minutes without activity.
+Set `TABLE_CLEANUP_INACTIVITY_MINUTES` to a positive whole number in your local
+`.env` to override the threshold, then recreate the backend and cleanup worker
+so both scheduled and admin cleanup use the new value.
+
+```bash
+docker compose up -d cleanup-worker
+docker compose logs -f cleanup-worker
+docker compose exec backend python manage.py cleanup_poker_tables --once
+```
+
+For native Django, activate the backend virtual environment, `cd backend`, and
+run `python manage.py cleanup_poker_tables` in a separate terminal after migrating.
+See the [cleanup guide](docs/team/kelechi/s23-clean-up-empty-tables.md) for
+eligibility and archive behavior.
+
 ## Alternative: native frontend and backend, Docker database
 
 Do not run native servers and the corresponding Compose services on the same ports. If the full stack is running, first run `docker compose stop frontend backend`.

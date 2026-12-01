@@ -64,7 +64,7 @@ Response: `{count, next, previous, page, page_size, total_pages, total_tables, t
 The React lobby at `/lobby` shows public games. Its My Tables tab at `/tables/private` uses the authenticated private-table endpoint for hosted and invited tables. Both views offer Join & Play through existing seat permission, affordability, and disclaimer checks. Table details remain available for reading saved settings, watching where permitted, and managing private invitations. Browsing does not update occupancy or activity.
 
 
-## S23 administrator cleanup
+## S23 table cleanup
 
 Kelechi owns tables/cleanup.py and the cleanup admin action. At /admin/tables/pokertable/,
 staff with tables.delete_pokertable permission (and normal admin view access) select
@@ -72,13 +72,23 @@ tables and choose "Clean up selected old empty public tables". The action requir
 a CSRF-protected confirmation POST. Anonymous, ordinary, inactive, and staff users
 without table-delete permission cannot invoke the cleanup service.
 
-The configurable TABLE_CLEANUP_INACTIVITY_MINUTES default is 30. Only selected,
-public, zero-player tables with waiting/closed status and last_activity_at strictly
-older than the cutoff are deleted. Exact-cutoff, recent, private, occupied, and
-playing tables survive. Eligibility is checked on locked rows in one PostgreSQL
-transaction. Future seating/activity writers must acquire the same row lock and
-update player_count/last_activity_at atomically; cleanup cannot reconstruct
-activity that another service has not recorded. Browsing does not count as activity.
+The `cleanup-worker` service runs `python manage.py cleanup_poker_tables` every
+30 seconds. The inactivity threshold is `TABLE_CLEANUP_INACTIVITY_MINUTES`
+and defaults to five minutes. Scheduled cleanup considers waiting public or
+private tables strictly older than the cutoff. The manual action still works
+only on selected public tables.
+
+Both paths recheck the roster, occupancy count, hands, cash-out records, and
+invitations under the table lock shared by seating and gameplay. Human seats
+stay funded even when sitting out. Active hands, pending cash-outs, and issued
+invitations block cleanup. Bot-only practice seats do not block cleanup.
+Tables with completed hands or cash-out receipts are closed and hidden from the
+lobby, preserving those records. Eligible tables without history are deleted.
+
+Human seating changes, valid game actions, and resuming play refresh activity.
+Browsing, bot moves, and automatic timeout actions do not refresh it. A
+scheduled cash-out refreshes activity when the seat is released. A busy table is
+skipped for that sweep and can be reconsidered on a later one.
 
 Each deletion has a Django admin LogEntry containing the actor, table ID/name,
 and cleanup cutoff. Auditing and deletion commit or roll back together. Cleanup

@@ -42,7 +42,9 @@ class PokerTableAdmin(admin.ModelAdmin):
                 self.message_user(
                     request,
                     f"Deleted {len(result.deleted_ids)} old empty public table(s). "
-                    f"Skipped {result.skipped_count} selected table(s).",
+                    f"Skipped {result.skipped_count} selected table(s)."
+                    + (f" Archived {len(result.archived_ids)} table(s) with history."
+                       if result.archived_ids else ""),
                     messages.SUCCESS,
                 )
                 return None

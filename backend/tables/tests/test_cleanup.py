@@ -2,22 +2,26 @@
 
 from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
+from io import StringIO
 from queue import Queue
 from time import monotonic, sleep
 
 import pytest
-from django.contrib.admin.models import DELETION, LogEntry
+from django.contrib.admin.models import CHANGE, DELETION, LogEntry
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import AnonymousUser, Permission
 from django.core.exceptions import ImproperlyConfigured, PermissionDenied
+from django.core.management import call_command
 from django.db import close_old_connections, connection, transaction
 from django.test import Client
 from django.urls import reverse
 from django.utils import timezone
 from rest_framework.test import APIClient
 
-from tables.cleanup import cleanup_tables
-from tables.models import PokerHand, PokerTable, TableSeat
+from tables.bot_players import create_bot_seats
+from tables.cleanup import cleanup_tables, sweep_inactive_tables
+from tables.models import PokerHand, PokerTable, SeatCashOut, TableInvitation, TableSeat
+from tables.seating import join_table, leave_table
 
 pytestmark = pytest.mark.django_db
 ACTION = "cleanup_old_empty_tables"
@@ -168,6 +172,7 @@ def test_cleanup_preserves_bot_table_with_human_or_hand_history(
             status=PokerHand.Status.COMPLETE,
             street=PokerHand.Street.COMPLETE,
             dealer_user=registered_user,
+            completed_at=timezone.now() - timedelta(hours=2),
         )
 
     result = cleanup_tables(actor=rivr_admin, table_ids=[table.pk])
@@ -175,6 +180,11 @@ def test_cleanup_preserves_bot_table_with_human_or_hand_history(
     assert result.deleted_ids == ()
     assert PokerTable.objects.filter(pk=table.pk).exists()
     assert get_user_model().objects.filter(pk=bot.pk).exists()
+    if blocker == "hand":
+        table.refresh_from_db()
+        assert table.status == PokerTable.Status.CLOSED
+        assert result.archived_ids == (table.pk,)
+        assert LogEntry.objects.get().action_flag == CHANGE
 
 
 def test_only_selected_tables_are_deleted_and_retries_are_safe(table_factory, rivr_admin):
@@ -526,3 +536,188 @@ def test_confirmation_form_retains_selection_and_does_not_delete_unselected(
     assert response.status_code == 302
     assert not PokerTable.objects.filter(pk=selected.pk).exists()
     assert PokerTable.objects.filter(pk=unselected.pk).exists()
+
+
+@pytest.mark.django_db(transaction=True)
+def test_cleanup_command_removes_stale_tables_without_lobby_traffic(settings, table_factory):
+    settings.TABLE_CLEANUP_INACTIVITY_MINUTES = 5
+    inactive = table_factory()
+    practice = table_factory(bot_count=2)
+    create_bot_seats(practice)
+    bot_ids = list(practice.seats.values_list("user_id", flat=True))
+    private = table_factory(is_public=False)
+    fresh = table_factory(last_activity_at=timezone.now())
+    closed = table_factory(status=PokerTable.Status.CLOSED)
+
+    output = StringIO()
+    call_command("cleanup_poker_tables", once=True, stdout=output)
+    assert "Deleted 3 inactive table(s)." in output.getvalue()
+    assert set(PokerTable.objects.values_list("pk", flat=True)) == {fresh.pk, closed.pk}
+    assert not get_user_model().objects.filter(pk__in=bot_ids).exists()
+    assert not LogEntry.objects.exists()
+    assert not sweep_inactive_tables().deleted_ids
+
+    api = APIClient()
+    lobby = api.get(reverse("tables:create"))
+    assert [row["id"] for row in lobby.data["results"]] == [fresh.pk]
+    assert api.get(reverse("tables:detail", args=[inactive.pk])).status_code == 404
+
+
+@pytest.mark.django_db(transaction=True)
+def test_cleanup_worker_repeats_the_sweep_without_requests(table_factory, monkeypatch):
+    from tables.management.commands import cleanup_poker_tables
+
+    class StopWorker(Exception):
+        pass
+
+    swept_ids = [table_factory().pk]
+
+    def after_sweep(seconds):
+        assert seconds == 30
+        assert not PokerTable.objects.filter(pk=swept_ids[-1]).exists()
+        if len(swept_ids) == 2:
+            raise StopWorker
+        swept_ids.append(table_factory().pk)
+
+    monkeypatch.setattr(cleanup_poker_tables, "sleep", after_sweep)
+    output = StringIO()
+    with pytest.raises(StopWorker):
+        call_command("cleanup_poker_tables", stdout=output)
+    assert output.getvalue().count("Deleted 1 inactive table(s).") == 2
+
+
+def test_scheduled_cutoff_uses_configured_minutes_and_ignores_reads(settings, table_factory):
+    settings.TABLE_CLEANUP_INACTIVITY_MINUTES = 5
+    now = timezone.now()
+    boundary = table_factory(last_activity_at=now - timedelta(minutes=5))
+    unused = table_factory(last_activity_at=now - timedelta(minutes=6))
+    api = APIClient()
+    assert api.get(reverse("tables:detail", args=[unused.pk])).status_code == 200
+    assert api.get(reverse("tables:create")).data["count"] == 2
+
+    settings.TABLE_CLEANUP_INACTIVITY_MINUTES = 7
+    assert sweep_inactive_tables(now=now).deleted_ids == ()
+    settings.TABLE_CLEANUP_INACTIVITY_MINUTES = 5
+    assert sweep_inactive_tables(now=now).deleted_ids == (unused.pk,)
+    assert PokerTable.objects.filter(pk=boundary.pk).exists()
+
+
+def test_scheduled_cleanup_preserves_disconnected_seats_and_in_progress_chips(
+    registered_user, table_factory,
+):
+    occupied = table_factory()
+    seat = TableSeat.objects.create(
+        table=occupied, user=registered_user, buy_in=1000, stack=1400, is_sitting_out=True,
+    )
+    # Intentionally stale count and waiting status: actual seats/hands are authoritative.
+    active = table_factory()
+    hand = PokerHand.objects.create(
+        table=active, hand_number=1, min_raise=50, dealer_user=registered_user, pot=500,
+    )
+    unsettled = table_factory()
+    pending = SeatCashOut.objects.create(table=unsettled, user=registered_user, seat_id=seat.pk + 100)
+
+    result = sweep_inactive_tables()
+
+    assert not result.deleted_ids and not result.archived_ids
+    assert PokerTable.objects.count() == 3
+    seat.refresh_from_db()
+    hand.refresh_from_db()
+    pending.refresh_from_db()
+    assert seat.stack == 1400 and seat.is_sitting_out
+    assert hand.pot == 500 and hand.status == PokerHand.Status.ACTIVE
+    assert pending.chips_returned is None
+
+
+def test_scheduled_cleanup_archives_settled_hands_and_cash_out_receipts(
+    table_factory, registered_user,
+):
+    history = table_factory(bot_count=1)
+    create_bot_seats(history)
+    bot_seat = history.seats.get(user__is_bot=True)
+    hand = PokerHand.objects.create(
+        table=history, hand_number=1, min_raise=50, dealer_user=bot_seat.user, pot=200,
+        status=PokerHand.Status.COMPLETE, street=PokerHand.Street.COMPLETE,
+        completed_at=timezone.now() - timedelta(hours=1),
+    )
+    cashed_out = table_factory()
+    registered_user.chip_balance = 1500
+    registered_user.save(update_fields=["chip_balance"])
+    join_table(cashed_out.pk, registered_user.pk)
+    seat_id = cashed_out.seats.get().pk
+    leave_table(cashed_out.pk, registered_user.pk, seat_id=seat_id)
+    now = timezone.now() + timedelta(hours=1)
+
+    result = sweep_inactive_tables(now=now)
+
+    assert result.archived_ids == (history.pk, cashed_out.pk)
+    assert not result.deleted_ids
+    assert PokerHand.objects.filter(pk=hand.pk, dealer_user=bot_seat.user, pot=200).exists()
+    assert TableSeat.objects.filter(pk=bot_seat.pk).exists()
+    assert SeatCashOut.objects.get(pk=seat_id).chips_returned == 1000
+    assert leave_table(cashed_out.pk, registered_user.pk, seat_id=seat_id)["chip_balance"] == 1500
+    assert PokerTable.objects.filter(status=PokerTable.Status.CLOSED).count() == 2
+    assert APIClient().get(reverse("tables:create")).data["count"] == 0
+    assert not sweep_inactive_tables(now=now).archived_ids
+
+
+def test_scheduled_cleanup_preserves_private_invitations_and_access(table_factory, registered_user):
+    table = table_factory(is_public=False)
+    invited = get_user_model().objects.create_user(username="cleanup-invited")
+    invitation = TableInvitation.objects.create(table=table, user=invited)
+    url = reverse("tables:detail", args=[table.pk])
+
+    result = sweep_inactive_tables()
+
+    assert not result.deleted_ids and not result.archived_ids
+    assert TableInvitation.objects.filter(pk=invitation.pk).exists()
+    guest = APIClient()
+    assert guest.get(url).status_code == 404
+    assert guest.get(reverse("tables:create")).data["count"] == 0
+    guest.force_authenticate(invited)
+    assert guest.get(url).status_code == 200
+    assert [row["id"] for row in guest.get(reverse("tables:private")).data["results"]] == [table.pk]
+
+    invitation.delete()
+    assert sweep_inactive_tables().deleted_ids == (table.pk,)
+
+
+def test_archive_fallback_preserves_rows_when_a_protected_relationship_blocks_deletion(table_factory):
+    table = table_factory(bot_count=2)
+    create_bot_seats(table)
+    bots = list(table.seats.order_by("user_id").values_list("user_id", flat=True))
+    # Simulate a legacy bot with unexpected history outside its practice table.
+    related = table_factory(host_id=bots[-1], last_activity_at=timezone.now())
+
+    result = sweep_inactive_tables()
+
+    assert result.archived_ids == (table.pk,)
+    assert not result.deleted_ids
+    assert PokerTable.objects.filter(pk=related.pk).exists()
+    assert list(table.seats.order_by("user_id").values_list("user_id", flat=True)) == bots
+    assert get_user_model().objects.filter(pk__in=bots).count() == 2
+
+
+@pytest.mark.django_db(transaction=True)
+def test_scheduled_cleanup_skips_table_locked_by_a_join(table_factory, registered_user):
+    table = table_factory()
+    registered_user.chip_balance = 1500
+    registered_user.save(update_fields=["chip_balance"])
+
+    def sweep():
+        close_old_connections()
+        try:
+            return sweep_inactive_tables()
+        finally:
+            connection.close()
+
+    with ThreadPoolExecutor(max_workers=1) as pool, transaction.atomic():
+        PokerTable.objects.select_for_update().get(pk=table.pk)
+        # The row is still stale and empty to the other connection while the
+        # transaction owns its lock. The worker must move on without blocking.
+        assert pool.submit(sweep).result(timeout=5).skipped_count == 1
+        join_table(table.pk, registered_user.pk)
+    assert not sweep_inactive_tables().deleted_ids
+    assert TableSeat.objects.get(table=table, user=registered_user).stack == 1000
+    registered_user.refresh_from_db()
+    assert registered_user.chip_balance == 500

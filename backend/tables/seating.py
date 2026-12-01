@@ -139,6 +139,8 @@ def leave_table(table_id, user_id, *, after_hand=False, seat_id=None):
             seat_id=seat.pk, defaults={"table": table, "user": user},
         )
         if created:
+            table.last_activity_at = timezone.now()
+            table.save(update_fields=["last_activity_at"])
             queue_game_update(table.pk)
         return _payload(table, user, seat)
     cash_out = _release_seat(table, user, seat)

@@ -52,6 +52,22 @@ def test_game_state_shows_only_viewers_private_cards():
     assert len(hand.deck) == 48
 
 
+def test_only_a_committed_human_action_refreshes_activity():
+    table, _, hand = start_heads_up()
+    before = timezone.now() - timedelta(minutes=6)
+    PokerTable.objects.filter(pk=table.pk).update(last_activity_at=before)
+
+    get_game_state(table.pk, hand.turn_user_id)
+    with pytest.raises(GameConflict):
+        apply_game_action(table.pk, hand.turn_user_id, "invalid")
+    table.refresh_from_db()
+    assert table.last_activity_at == before
+
+    apply_game_action(table.pk, hand.turn_user_id, "call")
+    table.refresh_from_db()
+    assert table.last_activity_at > before
+
+
 def test_api_keeps_opponent_cards_private():
     table, users, _ = start_heads_up()
     client = APIClient()
@@ -345,6 +361,8 @@ def test_worker_sits_out_disconnected_player_and_resume_restarts_play():
     from django.core.management import call_command
 
     table, users, hand = start_heads_up()
+    before = timezone.now() - timedelta(minutes=6)
+    PokerTable.objects.filter(pk=table.pk).update(last_activity_at=before)
     actor = next(user for user in users if user.pk == hand.turn_user_id)
     output = StringIO()
     call_command("watch_poker_turns", once=True, stdout=output)
@@ -362,6 +380,7 @@ def test_worker_sits_out_disconnected_player_and_resume_restarts_play():
     assert sum(TableSeat.objects.filter(table=table).values_list("stack", flat=True)) == 200
     table.refresh_from_db()
     assert table.status == PokerTable.Status.WAITING
+    assert table.last_activity_at == before
     call_command("watch_poker_turns", once=True, stdout=output)
     assert hand.actions.filter(kind=PokerAction.Kind.TIMEOUT_FOLD).count() == 1
 
@@ -377,6 +396,8 @@ def test_worker_sits_out_disconnected_player_and_resume_restarts_play():
     assert resumed.status_code == 200, resumed.data
     assert resumed.data["game"]["number"] == 2
     assert not TableSeat.objects.get(user=actor).is_sitting_out
+    table.refresh_from_db()
+    assert table.last_activity_at > before
     assert client.post(url, {}, format="json").data["game"]["number"] == 2
 
 

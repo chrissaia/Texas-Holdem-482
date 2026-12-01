@@ -172,8 +172,7 @@ def start_hand_if_ready(table):
     hand.current_bet = max(p.round_contribution for p in participants)
     hand.save(update_fields=["current_bet"])
     table.status = PokerTable.Status.PLAYING
-    table.last_activity_at = timezone.now()
-    table.save(update_fields=["status", "last_activity_at"])
+    table.save(update_fields=["status"])
     _progress(hand, table, timezone.now(), after_position=big_blind.position)
     return hand
 
@@ -317,8 +316,7 @@ def _finish_hand(hand, table, players, now, showdown):
         "status", "street", "turn_user", "turn_started_at", "turn_deadline", "completed_at",
     ])
     table.status = PokerTable.Status.WAITING
-    table.last_activity_at = now
-    table.save(update_fields=["status", "last_activity_at"])
+    table.save(update_fields=["status"])
 
     starting_stacks = [player.starting_stack for player in players]
     practice = table.bot_count > 0 or any(player.user.is_bot for player in players)
@@ -715,6 +713,9 @@ def apply_game_action(table_id, user_id, action, raise_to=None, expected_turn=No
         return _game_payload(table, user_id, include_cash_out=True), "Your turn expired; the automatic action was applied."
     if actor.seat.is_sitting_out:
         raise GameConflict("Resume play before taking an action.")
+    # Invalid actions roll back this update with the rest of the transaction.
+    table.last_activity_at = now
+    table.save(update_fields=["last_activity_at"])
     _apply_action(hand, table, actor, action, now, raise_to=raise_to)
     queue_game_update(table.pk)
     return _game_payload(table, user_id, include_cash_out=True), None
@@ -794,6 +795,8 @@ def resume_game_play(table_id, user_id):
             return _game_payload(table, user.pk, include_cash_out=True)
         seat.is_sitting_out = False
         seat.save(update_fields=["is_sitting_out"])
+        table.last_activity_at = timezone.now()
+        table.save(update_fields=["last_activity_at"])
         start_hand_if_ready(table)
         queue_game_update(table.pk)
     return _game_payload(table, user.pk, include_cash_out=True)
