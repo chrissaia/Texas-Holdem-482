@@ -58,6 +58,7 @@ def latest_cash_out(table, user_id):
     return {
         "cash_out": cash_out_receipt(cash_out),
         "chip_balance": get_user_model().objects.values_list("chip_balance", flat=True).get(pk=user_id),
+        "viewer_id": user_id,
     }
 
 
@@ -75,6 +76,7 @@ def _payload(table, user, seat, cash_out=None):
         "table_id": table.pk, "player_count": table.player_count,
         "table_status": table.status,
         "chip_balance": user.chip_balance,
+        "viewer_id": user.pk,
         "disclaimer_accepted": user.disclaimer_accepted_at is not None,
         "seat": {"id": seat.pk, "buy_in": seat.buy_in, "stack": seat.stack} if seat else None,
         "can_leave": participant is None or participant.folded,

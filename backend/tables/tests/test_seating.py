@@ -77,6 +77,47 @@ def test_join_debits_once_and_leave_refunds_once(table, registered_client, regis
     assert not TableSeat.objects.exists()
 
 
+@pytest.mark.parametrize("stack", [1400, 600, 0])
+def test_waiting_cash_out_returns_exact_stack_and_retry_keeps_new_seat(
+    table, registered_client, registered_user, stack,
+):
+    table.buy_in = table.minimum_balance = 1000
+    table.save(update_fields=["buy_in", "minimum_balance"])
+    registered_user.chip_balance = 2500
+    registered_user.save(update_fields=["chip_balance"])
+    joined = registered_client.post(url(table), {}, format="json").data
+    seat_id = joined["seat"]["id"]
+    TableSeat.objects.filter(pk=seat_id).update(stack=stack)
+
+    # Reloading or browsing never triggers a transfer.
+    assert registered_client.get(reverse("tables:game", args=[table.pk])).data["viewer_seat"]["stack"] == stack
+    profile = reverse("profiles:profile")
+    assert registered_client.get(profile).data["chip_balance"] == 1500
+    receipt = {"seat_id": seat_id, "chips": stack, "is_practice": False}
+    for _ in range(2):
+        left = registered_client.delete(url(table), {"seat_id": seat_id}, format="json")
+        assert left.status_code == 200
+        assert left.data["cash_out"] == receipt
+        assert left.data["chip_balance"] == 1500 + stack
+    assert registered_client.get(profile).data["chip_balance"] == 1500 + stack
+    assert registered_client.get(reverse("tables:game", args=[table.pk])).data["cash_out"] == receipt
+
+    rejoined = registered_client.post(url(table), {}, format="json").data
+    assert rejoined["seat"]["id"] != seat_id
+    stale = registered_client.delete(url(table), {"seat_id": seat_id}, format="json")
+    assert stale.status_code == 200 and stale.data["cash_out"] == receipt
+    assert registered_client.get(profile).data["chip_balance"] == 500 + stack
+    assert TableSeat.objects.get().pk == rejoined["seat"]["id"]
+
+
+@pytest.mark.parametrize("body", [
+    {"after_hand": True}, {"seat_id": True}, {"seat_id": 0},
+    {"after_hand": "true", "seat_id": 1}, {"chips": 1400, "seat_id": 1},
+])
+def test_leave_options_do_not_accept_chip_values_or_invalid_requests(table, registered_client, body):
+    assert registered_client.delete(url(table), body, format="json").status_code == 400
+
+
 @pytest.mark.parametrize("balance,allowed", [(0, False), (99, False), (100, False), (199, False), (200, True)])
 def test_minimum_balance_checked_against_saved_wallet(table, registered_user, registered_client, balance, allowed):
     get_user_model().objects.filter(pk=registered_user.pk).update(chip_balance=balance)
