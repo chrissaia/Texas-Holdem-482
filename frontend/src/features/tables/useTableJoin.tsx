@@ -7,7 +7,7 @@ import { changeSeat, getSeat } from './api'
 
 export function useTableJoin({ replace = false } = {}) {
   const navigate = useNavigate()
-  const { refresh: refreshProfile, syncWallet } = useProfile()
+  const { accountId, refresh: refreshProfile, syncWallet } = useProfile()
   const [joiningTableId, setJoiningTableId] = useState<number | null>(null)
   const [joinError, setJoinError] = useState<{
     tableId: number
@@ -61,7 +61,8 @@ export function useTableJoin({ replace = false } = {}) {
         }
         status = await changeSeat(tableId, 'POST', token)
       }
-      if (syncWallet) syncWallet(status.viewer_id, status.chip_balance)
+      const viewerId = status.viewer_id ?? accountId
+      if (syncWallet && viewerId != null) syncWallet(viewerId, status.chip_balance)
       else refreshProfile()
       if (mounted.current) {
         void navigate(`/tables/${tableId}/play`, { replace })

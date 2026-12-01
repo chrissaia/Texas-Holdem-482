@@ -98,11 +98,13 @@ export type CashOutReceipt = {
   is_practice: boolean
 }
 
-export type CashOutResult = {
+export type CashOutResponse = {
   cash_out: CashOutReceipt
   chip_balance: number
-  viewer_id: number
+  viewer_id?: number
 }
+
+export type CashOutResult = CashOutResponse & { viewer_id: number }
 
 export type GameActionEvent = {
   id: number

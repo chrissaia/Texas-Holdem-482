@@ -96,7 +96,7 @@ function PublicGames({ accountId }: { accountId?: number | null }) {
           <strong>{cashOut.cash_out.is_practice
             ? 'Left practice table. Practice chips were discarded.'
             : `Cashed out ${format(cashOut.cash_out.chips)} chips.`}</strong>
-          {' '}Wallet after cash-out: {format(cashOut.chip_balance)} chips.
+          {' '}{cashOut.cash_out.is_practice ? 'Wallet balance' : 'Wallet after cash-out'}: {format(cashOut.chip_balance)} chips.
         </p>
       )}
       <section className="panel lobby-controls" aria-label="Browse public games">

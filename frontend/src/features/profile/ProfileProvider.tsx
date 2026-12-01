@@ -94,6 +94,7 @@ export function ProfileProvider({
     <ProfileContext.Provider
       value={{
         registered,
+        accountId,
         profile: current?.profile ?? null,
         walletBalance: wallet?.userId === accountId ? wallet.chips : current?.profile?.chip_balance,
         syncWallet,
