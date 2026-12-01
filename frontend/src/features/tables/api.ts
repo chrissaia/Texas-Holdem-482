@@ -59,6 +59,13 @@ export const changeSeat = (
     body: JSON.stringify(leave ?? {}),
   })
 
+export const rebuySeat = (id: string, token: string, seatId: number, lastHandNumber: number | null) =>
+  request<SeatStatus>(`/api/tables/${id}/seat/rebuy/`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-CSRFToken': token },
+    body: JSON.stringify({ seat_id: seatId, last_hand_number: lastHandNumber }),
+  })
+
 export const getGame = (id: string, afterActionId: number | null = null) =>
   request<GameState | CashOutResponse>(`/api/tables/${id}/game/${afterActionId === null ? '' : `?after_action_id=${afterActionId}`}`)
 

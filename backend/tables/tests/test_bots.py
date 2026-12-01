@@ -18,7 +18,7 @@ from progression.models import Event
 from tables.bot_players import create_bot_seats
 from tables.gameplay import _set_turn, apply_game_action, get_game_state, process_expired_table
 from tables.models import HandParticipant, PokerAction, PokerHand, PokerTable, TableSeat
-from tables.seating import join_table, leave_table
+from tables.seating import join_table, leave_table, rebuy_table_seat
 
 pytestmark = pytest.mark.django_db
 
@@ -205,6 +205,23 @@ def test_bot_deadline_varies_per_turn_and_is_persisted(settings, registered_user
             hand.refresh_from_db()
             assert hand.turn_deadline == now + timedelta(seconds=delay)
     assert all(call.args == (1, 1.5) for call in sample.call_args_list)
+
+
+def test_practice_rebuy_restarts_play_without_using_the_wallet(registered_user):
+    table = create_table(registered_user)
+    seat = TableSeat.objects.create(user=registered_user, table=table, buy_in=100, stack=0)
+    table.player_count += 1
+    table.save(update_fields=["player_count"])
+    assert get_game_state(table.pk, registered_user.pk)["viewer_seat"]["rebuy"] == {
+        "buy_in": 100, "last_hand_number": None, "is_practice": True,
+    }
+
+    response = rebuy_table_seat(table.pk, registered_user.pk, seat_id=seat.pk, last_hand_number=None)
+
+    assert response["chip_balance"] == 0
+    assert response["seat"]["id"] == seat.pk
+    assert 0 < response["seat"]["stack"] < table.buy_in
+    assert PokerHand.objects.filter(table=table, status=PokerHand.Status.ACTIVE).exists()
 
 
 def test_worker_applies_a_bot_move_once_and_broadcasts(registered_user):

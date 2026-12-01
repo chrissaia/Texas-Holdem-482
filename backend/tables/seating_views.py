@@ -10,11 +10,17 @@ from rest_framework.response import Response
 from .models import PokerTable, TableSeat
 from .access import visible_tables
 from .permissions import CanHostTable
-from .seating import join_table, leave_table, _payload
+from .seating import join_table, leave_table, rebuy_table_seat, _payload
 
 
 class CanJoinTable(CanHostTable):
     message = "Sign in with a registered account to join a table."
+
+
+def _seat_id(value):
+    if type(value) is not int or not 1 <= value <= 9_007_199_254_740_991:
+        raise ValidationError("Supply a valid seat ID.")
+    return value
 
 
 @never_cache
@@ -50,10 +56,8 @@ def seat(request, pk):
         data = request.data
         if not isinstance(data, dict) or data.keys() - {"seat_id", "after_hand"}:
             raise ValidationError("Supply only a seat ID and whether to leave after the hand.")
-        seat_id = data.get("seat_id")
+        seat_id = _seat_id(data["seat_id"]) if "seat_id" in data else None
         after_hand = data.get("after_hand", False)
-        if "seat_id" in data and (type(seat_id) is not int or not 1 <= seat_id <= 9_007_199_254_740_991):
-            raise ValidationError("Supply a valid seat ID.")
         if type(after_hand) is not bool or (after_hand and seat_id is None):
             raise ValidationError("Leaving after the hand requires a seat ID and a boolean choice.")
         payload = {
@@ -61,3 +65,20 @@ def seat(request, pk):
             "other_table_id": None,
         }
     return Response({**payload, "csrf_token": get_token(request)})
+
+
+@never_cache
+@ensure_csrf_cookie
+@api_view(["POST"])
+@permission_classes([CanJoinTable])
+def rebuy_seat(request, pk):
+    """Buy back into an empty seat at the server-defined amount."""
+    data = request.data
+    if not isinstance(data, dict) or set(data) != {"seat_id", "last_hand_number"}:
+        raise ValidationError("Supply the seat ID and last completed hand number.")
+    seat_id = _seat_id(data["seat_id"])
+    hand_number = data["last_hand_number"]
+    if hand_number is not None and (type(hand_number) is not int or hand_number < 1):
+        raise ValidationError("Supply a valid hand number.")
+    payload = rebuy_table_seat(pk, request.user.pk, seat_id=seat_id, last_hand_number=hand_number)
+    return Response({**payload, "other_table_id": None, "csrf_token": get_token(request)})

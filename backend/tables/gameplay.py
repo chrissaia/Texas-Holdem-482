@@ -652,13 +652,22 @@ def _game_payload(table, viewer_id, *, include_cash_out=False,
                 for action in current.actions.select_related("participant__user").order_by("pk")
             ],
         }
+    leaving = pending_cash_outs(table).filter(pk=viewer.pk).exists()
+    rebuy = None
+    if viewer.stack == 0 and me is None and not leaving and table.status != PokerTable.Status.CLOSED:
+        rebuy = {
+            "buy_in": table.buy_in,
+            "last_hand_number": last.hand_number if last else None,
+            "is_practice": table.bot_count > 0 or any(seat.user.is_bot for seat in seats),
+        }
     state = {
         "viewer_id": viewer_id,
         "viewer_seat": {
             "id": viewer.pk,
             "stack": viewer.stack,
             "can_leave": me is None or me.folded,
-            "leave_after_hand": pending_cash_outs(table).filter(pk=viewer.pk).exists(),
+            "leave_after_hand": leaving,
+            "rebuy": rebuy,
         },
         "table": {
             "id": table.pk,

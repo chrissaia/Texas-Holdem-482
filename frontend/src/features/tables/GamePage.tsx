@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { ApiError } from '../../api/client'
 import { useProfile } from '../profile/context'
-import { changeSeat, gameUpdatesUrl, getGame, submitGameAction, resumeGamePlay } from './api'
+import { changeSeat, gameUpdatesUrl, getGame, rebuySeat, submitGameAction, resumeGamePlay } from './api'
 import { GameHints } from './GameHints'
 import { actionLabel, chips, STREET_NAMES, useGameActions } from './gameActions'
 import { readHintsPreference, saveHintsPreference } from './hintsPreference'
@@ -426,12 +426,13 @@ function GameControls({ state, onAction, pending, secondsLeft, showHints }: {
 export function GamePage() {
   const { id = '' } = useParams()
   const finishCashOut = useCashOut()
-  const { walletBalance, refresh: refreshProfile } = useProfile()
+  const { walletBalance, refresh: refreshProfile, syncWallet } = useProfile()
   const [state, setState] = useState<GameState | null>(null)
   const [tableResult, setTableResult] = useState<HandResultSummary | null>(null)
   const lastSeenHand = useRef<number | null>(null)
   const [error, setError] = useState('')
   const [leaveError, setLeaveError] = useState('')
+  const [rebuyError, setRebuyError] = useState('')
   const [pending, setPending] = useState(false)
   const [requestAttempt, setRequestAttempt] = useState(0)
   const [loadedAttempt, setLoadedAttempt] = useState(-1)
@@ -449,6 +450,7 @@ export function GamePage() {
     if (previous !== null && completed < previous) return
     if (value.last_hand && previous !== null && completed > previous) {
       setTableResult(value.last_hand)
+      setRebuyError('')
       refreshProfile()
     }
     lastSeenHand.current = completed
@@ -629,6 +631,30 @@ export function GamePage() {
     }
   }
 
+  const buyBackIn = async () => {
+    if (!state || pending || !state.viewer_seat.rebuy) return
+    const { id: seatId, rebuy } = state.viewer_seat
+    setPending(true)
+    setRebuyError('')
+    try {
+      const value = await rebuySeat(id, state.csrf_token, seatId, rebuy.last_hand_number)
+      if (syncWallet) syncWallet(value.viewer_id ?? state.viewer_id, value.chip_balance)
+      else refreshProfile()
+      const fundedSeat = value.seat
+      if (fundedSeat) {
+        setState(current => current?.viewer_seat.id === fundedSeat.id &&
+          current.viewer_seat.rebuy?.last_hand_number === rebuy.last_hand_number ? {
+            ...current, viewer_seat: { ...current.viewer_seat, stack: fundedSeat.stack, rebuy: null },
+          } : current)
+      }
+    } catch (reason) {
+      setRebuyError(reason instanceof Error ? reason.message : 'Could not buy back in.')
+    } finally {
+      requestRefresh()
+      setPending(false)
+    }
+  }
+
   const leave = async () => {
     if (!state || pending) return
     const { id: seatId, can_leave: canLeave } = state.viewer_seat
@@ -660,6 +686,7 @@ export function GamePage() {
 
   const sittingOut = state?.seated_players.filter(seat => seat.is_sitting_out) ?? []
   const viewerSittingOut = sittingOut.some(seat => seat.user_id === state?.viewer_id)
+  const rebuy = state?.viewer_seat.rebuy
 
   return (
     <div className="game-page">
@@ -734,9 +761,17 @@ export function GamePage() {
               {state.last_hand && <HandResult hand={state.last_hand} viewerId={state.viewer_id} />}
             </div>
             <div className="game-side-column">
-              <div className={`panel player-station${state.game ? ' has-controls' : ''}`}>
+              <div className={`panel player-station${state.game || rebuy ? ' has-controls' : ''}`}>
                 <MyHandPanel game={state.game} viewerId={state.viewer_id} />
-                {state.game && (
+                {rebuy ? (
+                  <section className="game-controls" aria-label="Betting controls">
+                    <div className="controls-heading"><h2>Out of chips</h2></div>
+                    <p className="field-hint">Buy-in · {chips(rebuy.buy_in)} {rebuy.is_practice ? 'practice chips' : 'chips'}</p>
+                    {rebuyError && <p className="field-error" role="alert">{rebuyError}</p>}
+                    <button type="button" className="button primary full-width" disabled={pending || loading}
+                      onClick={() => void buyBackIn()}>Buy Back In</button>
+                  </section>
+                ) : state.game && (
                   <GameControls
                     state={state}
                     pending={pending}

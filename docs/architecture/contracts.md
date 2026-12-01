@@ -228,6 +228,11 @@ Join & Play checks the seat before posting the existing buy-in request.
 Join rechecks current wallet >= max(buy_in, minimum_balance), non-closed status,
 and capacity under table-then-user row locks. It debits buy-in into TableSeat.stack;
 OneToOne user prevents two active seats. Identical joins/leaves are repeat-safe.
+The game payload offers `viewer_seat.rebuy` for an empty seat outside an active
+hand with no pending cash-out. `POST /api/tables/<id>/seat/rebuy/` accepts
+`{seat_id, last_hand_number}` with CSRF. It applies the table's buy-in to the
+same seat after validating the last completed hand and existing buy-in rules.
+Practice rebuys restore practice chips.
 Leave returns the current stack and deletes the seat atomically. The response
 includes `cash_out: {seat_id, chips, is_practice}` when a seat is released.
 During an active hand, a player who has not folded can request `after_hand: true`.

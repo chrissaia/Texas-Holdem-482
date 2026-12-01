@@ -14,7 +14,7 @@ from profiles.rewards import MAX_BALANCE
 from progression.models import Event
 from tables.gameplay import GameConflict, _next_dealer, _pay_pots, _progress, apply_game_action, get_game_state, process_expired_table
 from tables.models import HandParticipant, PokerAction, PokerHand, PokerTable, TableSeat
-from tables.seating import join_table
+from tables.seating import SeatingConflict, join_table, rebuy_table_seat
 
 pytestmark = pytest.mark.django_db
 
@@ -51,6 +51,18 @@ def test_game_state_shows_only_viewers_private_cards():
     assert players[users[0].pk]["hole_cards"] == state["game"]["viewer"]["hole_cards"]
     assert players[users[1].pk]["hole_cards"] is None
     assert len(hand.deck) == 48
+
+
+def test_all_in_player_cannot_buy_back_in_until_hand_ends():
+    table, _, hand = start_heads_up()
+    user_id = hand.turn_user_id
+    apply_game_action(table.pk, user_id, "all_in")
+    seat = TableSeat.objects.get(table=table, user_id=user_id)
+    assert seat.stack == 0
+    assert get_game_state(table.pk, user_id)["viewer_seat"]["rebuy"] is None
+    with pytest.raises(SeatingConflict, match="Wait for your hand to finish"):
+        rebuy_table_seat(table.pk, user_id, seat_id=seat.pk, last_hand_number=None)
+    assert seat.user.chip_balance == 900
 
 
 def test_join_response_reports_stack_after_posting_the_blind():

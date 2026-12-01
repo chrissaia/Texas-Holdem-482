@@ -13,7 +13,7 @@ from rest_framework.test import APIClient
 from chips.services import save_chip_result
 from profiles.rewards import MAX_BALANCE, grant_starting_chips
 from tables.cleanup import cleanup_tables
-from tables.models import PokerTable, TableSeat
+from tables.models import PokerHand, PokerTable, TableSeat
 from tables.seating import SeatingConflict, join_table, leave_table
 
 pytestmark = pytest.mark.django_db
@@ -108,6 +108,55 @@ def test_waiting_cash_out_returns_exact_stack_and_retry_keeps_new_seat(
     assert stale.status_code == 200 and stale.data["cash_out"] == receipt
     assert registered_client.get(profile).data["chip_balance"] == 500 + stack
     assert TableSeat.objects.get().pk == rejoined["seat"]["id"]
+
+
+def test_rebuy_funds_same_busted_seat_once_and_rejects_stale_hand(
+    table, registered_user, registered_client,
+):
+    joined = registered_client.post(url(table), {}, format="json").data
+    seat_id = joined["seat"]["id"]
+    TableSeat.objects.filter(pk=seat_id).update(stack=0, is_sitting_out=True)
+    game = reverse("tables:game", args=[table.pk])
+    assert registered_client.get(game).data["viewer_seat"]["rebuy"] == {
+        "buy_in": table.buy_in, "last_hand_number": None, "is_practice": False,
+    }
+    endpoint = reverse("tables:seat-rebuy", args=[table.pk])
+    request = {"seat_id": seat_id, "last_hand_number": None}
+    assert APIClient().post(endpoint, request, format="json").status_code == 403
+    funded = registered_client.post(endpoint, request, format="json")
+    assert funded.status_code == 200
+    assert funded.data["seat"] == {"id": seat_id, "buy_in": 100, "stack": 100}
+    assert funded.data["chip_balance"] == 800
+    assert funded.data["player_count"] == 1
+    assert registered_client.get(game).data["viewer_seat"]["rebuy"] is None
+    assert not TableSeat.objects.get(pk=seat_id).is_sitting_out
+    assert registered_client.post(endpoint, request, format="json").status_code == 409
+
+    PokerHand.objects.create(
+        table=table, hand_number=1, dealer_user=registered_user, min_raise=10,
+        status=PokerHand.Status.COMPLETE, street=PokerHand.Street.COMPLETE,
+    )
+    TableSeat.objects.filter(pk=seat_id).update(stack=0)
+    assert registered_client.post(endpoint, request, format="json").status_code == 409
+    assert registered_client.get(reverse("profiles:profile")).data["chip_balance"] == 800
+    assert TableSeat.objects.get(pk=seat_id).stack == 0
+
+
+def test_rebuy_refuses_an_insufficient_wallet_without_moving_chips(table, registered_user, registered_client):
+    joined = registered_client.post(url(table), {}, format="json").data
+    seat = TableSeat.objects.get(pk=joined["seat"]["id"])
+    TableSeat.objects.filter(pk=seat.pk).update(stack=0)
+    get_user_model().objects.filter(pk=registered_user.pk).update(chip_balance=199)
+
+    result = registered_client.post(
+        reverse("tables:seat-rebuy", args=[table.pk]),
+        {"seat_id": seat.pk, "last_hand_number": None}, format="json",
+    )
+
+    assert result.status_code == 409
+    assert "200 chips" in str(result.data["detail"])
+    assert TableSeat.objects.get(pk=seat.pk).stack == 0
+    assert registered_client.get(reverse("profiles:profile")).data["chip_balance"] == 199
 
 
 @pytest.mark.parametrize("body", [

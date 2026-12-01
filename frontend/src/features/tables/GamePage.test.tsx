@@ -144,6 +144,53 @@ function renderGame(profile: Partial<ProfileState> = {}) {
   )
 }
 
+test('Buy Back In uses the offered buy-in and immediately updates the wallet and stack', async () => {
+  const offer = { buy_in: 100, last_hand_number: 4, is_practice: false }
+  const busted = {
+    ...state, game: null, table: { ...state.table, bot_count: 0 },
+    viewer_seat: { ...state.viewer_seat, stack: 0, rebuy: offer },
+    last_hand: { number: 4, pot: 200, board: [], winners: [] },
+  }
+  const updated = { ...busted, viewer_seat: { ...busted.viewer_seat, stack: 100, rebuy: null } }
+  const fetch = vi.fn()
+    .mockResolvedValueOnce(response(busted))
+    .mockResolvedValueOnce(response({ seat: { id: 31, buy_in: 100, stack: 100 }, viewer_id: 10, chip_balance: 500 }))
+    .mockResolvedValueOnce(response(updated))
+  const syncWallet = vi.fn()
+  vi.stubGlobal('fetch', fetch)
+  renderGame({ syncWallet, walletBalance: 600 })
+
+  const controls = within(await screen.findByRole('region', { name: 'Betting controls' }))
+  expect(controls.getByText('Buy-in · 100 chips')).toBeVisible()
+  fireEvent.click(controls.getByRole('button', { name: 'Buy Back In' }))
+
+  expect(await screen.findByText('Table stack · 100 chips')).toBeVisible()
+  expect(screen.queryByRole('button', { name: 'Buy Back In' })).not.toBeInTheDocument()
+  expect(syncWallet).toHaveBeenCalledWith(10, 500)
+  expect(fetch.mock.calls[1]).toEqual(['/api/tables/1/seat/rebuy/', expect.objectContaining({
+    method: 'POST', body: JSON.stringify({ seat_id: 31, last_hand_number: 4 }),
+    headers: expect.objectContaining({ 'X-CSRFToken': 'game-csrf-token' }),
+  })])
+})
+
+test('Buy Back In displays a buy-in rejection under the betting controls', async () => {
+  const busted = {
+    ...state, game: null, table: { ...state.table, bot_count: 0 },
+    viewer_seat: {
+      ...state.viewer_seat, stack: 0,
+      rebuy: { buy_in: 100, last_hand_number: null, is_practice: false },
+    },
+  }
+  vi.stubGlobal('fetch', vi.fn((path: string) => Promise.resolve(path.endsWith('/seat/rebuy/')
+    ? response({ detail: 'You need at least 200 chips to join this table.' }, 409)
+    : response(busted))))
+  renderGame()
+  fireEvent.click(await screen.findByRole('button', { name: 'Buy Back In' }))
+  const controls = within(screen.getByRole('region', { name: 'Betting controls' }))
+  expect(await controls.findByRole('alert')).toHaveTextContent('You need at least 200 chips')
+  expect(screen.getByText('Table stack · 0 chips')).toBeVisible()
+})
+
 test('settled hands update the stack and refresh the wallet once despite repeated or stale snapshots', async () => {
   const settled = {
     ...state, game: null,

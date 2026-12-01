@@ -135,7 +135,13 @@ export type HandResultSummary = {
 
 export type GameState = {
   viewer_id: number
-  viewer_seat: { id: number; stack: number; can_leave: boolean; leave_after_hand: boolean }
+  viewer_seat: {
+    id: number
+    stack: number
+    can_leave: boolean
+    leave_after_hand: boolean
+    rebuy?: { buy_in: number; last_hand_number: number | null; is_practice: boolean } | null
+  }
   table: {
     id: number
     name: string

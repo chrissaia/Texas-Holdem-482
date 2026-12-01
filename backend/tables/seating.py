@@ -86,6 +86,26 @@ def _payload(table, user, seat, cash_out=None):
     }
 
 
+def _reserve_buy_in(table, user):
+    if user.disclaimer_accepted_at is None:
+        raise DisclaimerRequired()
+    if is_practice_table(table):
+        return
+    required = max(table.buy_in, table.minimum_balance)
+    if user.chip_balance < required:
+        raise SeatingConflict(f"You need at least {required:,} chips to join this table.")
+    user.chip_balance -= table.buy_in
+    user.save(update_fields=["chip_balance"])
+
+
+def _start_waiting_hand(table, seat):
+    if table.status == PokerTable.Status.WAITING:
+        from .gameplay import start_hand_if_ready
+
+        if start_hand_if_ready(table) is not None:
+            seat.refresh_from_db(fields=["stack"])
+
+
 @transaction.atomic
 def join_table(table_id, user_id):
     """Recheck affordability and capacity, then reserve chips for the next hand."""
@@ -101,24 +121,42 @@ def join_table(table_id, user_id):
         raise SeatingConflict("This table is closed.")
     if table.player_count >= table.max_players:
         raise SeatingConflict("This table is full.")
-    if user.disclaimer_accepted_at is None:
-        raise DisclaimerRequired()
-    required = max(table.buy_in, table.minimum_balance)
-    practice = is_practice_table(table)
-    if not practice and user.chip_balance < required:
-        raise SeatingConflict(f"You need at least {required:,} chips to join this table.")
-    if not practice:
-        user.chip_balance -= table.buy_in
-        user.save(update_fields=["chip_balance"])
+    _reserve_buy_in(table, user)
     seat = TableSeat.objects.create(user=user, table=table, buy_in=table.buy_in, stack=table.buy_in)
     table.player_count += 1
     table.last_activity_at = timezone.now()
     table.save(update_fields=["player_count", "last_activity_at"])
-    if table.status == PokerTable.Status.WAITING:
-        from .gameplay import start_hand_if_ready
+    _start_waiting_hand(table, seat)
+    queue_game_update(table.pk)
+    return _payload(table, user, seat)
 
-        if start_hand_if_ready(table) is not None:
-            seat.refresh_from_db(fields=["stack"])
+
+@transaction.atomic
+def rebuy_table_seat(table_id, user_id, *, seat_id, last_hand_number):
+    """Fund the viewer's empty seat for a new hand without changing occupancy."""
+    table, user = _locked_records(table_id, user_id)
+    seat = TableSeat.objects.filter(pk=seat_id, table=table, user=user).first()
+    if seat is None:
+        raise SeatingConflict("Your seat has changed. Refresh the table before buying back in.")
+    if table.status == PokerTable.Status.CLOSED:
+        raise SeatingConflict("This table is closed.")
+    if seat.stack:
+        raise SeatingConflict("Your seat already has chips.")
+    if seat.hand_participations.filter(hand__status=PokerHand.Status.ACTIVE).exists():
+        raise SeatingConflict("Wait for your hand to finish before buying back in.")
+    if pending_cash_outs(table).filter(pk=seat.pk).exists():
+        raise SeatingConflict("Your seat is waiting to cash out.")
+    completed = table.hands.filter(status=PokerHand.Status.COMPLETE).order_by("-hand_number")
+    if completed.values_list("hand_number", flat=True).first() != last_hand_number:
+        raise SeatingConflict("The hand has changed. Try buying back in again.")
+
+    _reserve_buy_in(table, user)
+    seat.stack = seat.buy_in = table.buy_in
+    seat.is_sitting_out = False
+    seat.save(update_fields=["stack", "buy_in", "is_sitting_out"])
+    table.last_activity_at = timezone.now()
+    table.save(update_fields=["last_activity_at"])
+    _start_waiting_hand(table, seat)
     queue_game_update(table.pk)
     return _payload(table, user, seat)
 
