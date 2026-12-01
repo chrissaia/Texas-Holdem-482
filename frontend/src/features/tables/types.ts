@@ -4,6 +4,8 @@
  */
 export type Host = { id: number; username: string }
 export type CreationContext = {
+  can_manage_ads?: boolean
+  is_admin?: boolean
   host: Host | null
   csrf_token: string
   profile_summary?: { avatar_url: string | null; chip_balance: number } | null
@@ -102,6 +104,25 @@ export type CashOutResult = {
   viewer_id: number
 }
 
+export type GameActionEvent = {
+  id: number
+  hand_number: number
+  user_id: number
+  username: string
+  is_bot: boolean
+  kind: 'small_blind' | 'big_blind' | 'fold' | 'check' | 'call' | 'bet' |
+    'raise' | 'all_in' | 'timeout_check' | 'timeout_fold'
+  amount: number
+  street: ActivePokerGame['street']
+  bet_to: number | null
+}
+
+export type GameActionFeed = {
+  events: GameActionEvent[]
+  cursor: number
+  has_more: boolean
+}
+
 export type GameState = {
   viewer_id: number
   viewer_seat: { id: number; stack: number; can_leave: boolean; leave_after_hand: boolean }
@@ -118,6 +139,7 @@ export type GameState = {
     big_blind: number
   }
   game: ActivePokerGame | null
+  action_feed?: GameActionFeed
   last_hand: {
     number: number
     pot: number

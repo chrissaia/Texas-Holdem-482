@@ -54,6 +54,44 @@ def test_create_persists_public_empty_table(client, host, payload):
     assert detail.status_code == 200 and detail.data == response.data
 
 
+@pytest.mark.parametrize("route", ["tables:create", "tables:private"])
+@pytest.mark.parametrize("name_fields", [{}, {"name": "   "}])
+def test_omitted_or_blank_name_uses_the_authenticated_host(client, host, payload, route, name_fields):
+    payload.pop("name")
+    response = client.post(reverse(route), {**payload, **name_fields}, format="json")
+    assert response.status_code == 201
+    assert response.data["is_public"] is (route == "tables:create")
+    saved = PokerTable.objects.get(pk=response.data["id"])
+    assert saved.name == response.data["name"] == f"{host.username}'s Table"
+    assert saved.host == host
+
+
+def test_generated_name_fits_for_an_existing_account_with_a_long_username(client, host, payload):
+    host.username = "a" * 150
+    host.save(update_fields=["username"])
+    payload.pop("name")
+    response = client.post(reverse("tables:create"), payload, format="json")
+    assert response.status_code == 201
+    assert len(response.data["name"]) == 80
+    assert response.data["name"].endswith("'s Table")
+
+
+def test_created_table_can_be_joined_with_existing_session_and_buy_in(
+    registered_client, registered_user, payload,
+):
+    registered_user.chip_balance = 1600
+    registered_user.save(update_fields=["chip_balance"])
+    payload.pop("name")
+    created = registered_client.post(reverse("tables:create"), payload, format="json")
+    assert created.status_code == 201 and created.data["player_count"] == 0
+    seat_url = reverse("tables:seat", args=[created.data["id"]])
+    assert registered_client.get(seat_url).data["seat"] is None
+    joined = registered_client.post(seat_url, {}, format="json")
+    assert joined.status_code == 200
+    assert joined.data["seat"]["buy_in"] == 1000
+    assert joined.data["chip_balance"] == 600
+
+
 @pytest.mark.parametrize("capacity", [2, 4, 6, 8, 9])
 def test_all_design_capacities(client, payload, capacity):
     """Verify that all design capacities."""
@@ -61,7 +99,7 @@ def test_all_design_capacities(client, payload, capacity):
 
 
 @pytest.mark.parametrize("changes,field", [
-    ({"name": "   "}, "name"), ({"name": "x" * 81}, "name"),
+    ({"name": "x" * 81}, "name"),
     ({"max_players": 3}, "max_players"), ({"max_players": 10}, "max_players"),
     ({"big_blind": 51}, "big_blind"), ({"buy_in": 49}, "buy_in"),
     ({"minimum_balance": 999}, "minimum_balance"),
@@ -99,7 +137,7 @@ def test_rejects_server_fields_and_unknown_options(client, payload, field, value
 def test_missing_fields_and_wrong_body_shape(client):
     """Verify that missing fields and wrong body shape."""
     response = client.post(reverse("tables:create"), {}, format="json")
-    assert response.status_code == 400 and "name" in response.data
+    assert response.status_code == 400 and "buy_in" in response.data
     response = client.post(reverse("tables:create"), [], format="json")
     assert response.status_code == 400 and "non_field_errors" in response.data
 

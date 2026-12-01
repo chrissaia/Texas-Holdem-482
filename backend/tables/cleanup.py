@@ -1,14 +1,17 @@
-"""S23 cleanup of selected tables; never trust a browser's occupancy snapshot."""
+"""Retire inactive tables under the same row lock as seating and gameplay."""
 from dataclasses import dataclass
 from datetime import timedelta
+from enum import Enum, auto
 
 from django.conf import settings
-from django.contrib.admin.models import DELETION, LogEntry
+from django.contrib.admin.models import CHANGE, DELETION, LogEntry
 from django.core.exceptions import ImproperlyConfigured, PermissionDenied
 from django.db import transaction
+from django.db.models import Exists, OuterRef
+from django.db.models.deletion import ProtectedError, RestrictedError
 from django.utils import timezone
 
-from .models import PokerTable
+from .models import PokerHand, PokerTable, SeatCashOut, TableInvitation, TableSeat
 
 
 def can_cleanup(user):
@@ -31,61 +34,120 @@ def cleanup_minutes():
     return minutes
 
 
+def _cutoff(now):
+    return (now if now is not None else timezone.now()) - timedelta(minutes=cleanup_minutes())
+
+
+class Outcome(Enum):
+    DELETED = auto()
+    ARCHIVED = auto()
+    SKIPPED = auto()
+
+
 @dataclass(frozen=True)
 class CleanupResult:
-    """Define cleanup result."""
     deleted_ids: tuple[int, ...]
     skipped_count: int
+    archived_ids: tuple[int, ...]
+
+
+def _retire_inactive_table(table, cutoff, actor=None):
+    """Recheck the authoritative roster and related records with the table locked."""
+    if (
+        table.status not in (PokerTable.Status.WAITING, PokerTable.Status.CLOSED)
+        or table.last_activity_at >= cutoff
+    ):
+        return Outcome.SKIPPED
+
+    seats = list(table.seats.select_related("user").order_by("user_id"))
+    if any(not seat.user.is_bot for seat in seats) or table.player_count != len(seats):
+        return Outcome.SKIPPED
+    if seats and len(seats) != table.bot_count:
+        return Outcome.SKIPPED
+
+    cash_outs = SeatCashOut.objects.filter(table=table)
+    if (
+        table.invitations.exists()
+        or table.hands.exclude(status=PokerHand.Status.COMPLETE).exists()
+        or cash_outs.filter(chips_returned__isnull=True).exists()
+    ):
+        return Outcome.SKIPPED
+
+    if not table.hands.exists() and not cash_outs.exists():
+        try:
+            # Roll back any bot removals and the audit if another protected
+            # relationship prevents deletion.
+            with transaction.atomic():
+                if actor is not None:
+                    _audit(actor, table, DELETION, cutoff)
+                for seat in seats:
+                    bot = seat.user
+                    seat.delete()
+                    bot.delete()
+                table.delete()
+            return Outcome.DELETED
+        except (ProtectedError, RestrictedError):
+            pass
+
+    if table.status == PokerTable.Status.CLOSED:
+        return Outcome.SKIPPED
+    table.status = PokerTable.Status.CLOSED
+    table.save(update_fields=["status"])
+    if actor is not None:
+        _audit(actor, table, CHANGE, cutoff)
+    return Outcome.ARCHIVED
+
+
+def _audit(actor, table, action, cutoff):
+    verb = "deleted" if action == DELETION else "archived"
+    LogEntry.objects.log_actions(
+        user_id=actor.pk, queryset=[table], action_flag=action,
+        change_message=f"S23 cleanup: {verb} inactive table. Last activity before {cutoff.isoformat()}.",
+    )
+
+
+def _summarize(outcomes, selected_count=None):
+    affected = {outcome: [] for outcome in Outcome}
+    for table_id, outcome in outcomes:
+        affected[outcome].append(table_id)
+    deleted = tuple(affected[Outcome.DELETED])
+    archived = tuple(affected[Outcome.ARCHIVED])
+    skipped = (len(affected[Outcome.SKIPPED]) if selected_count is None
+               else selected_count - len(deleted) - len(archived))
+    return CleanupResult(deleted, skipped, archived)
 
 
 @transaction.atomic
 def cleanup_tables(*, actor, table_ids, now=None):
-    """Delete eligible selected rows and audit them in the same transaction.
-
-    Future seating/activity writers must lock the same PokerTable row and update
-    occupancy/activity atomically. Waiting for their lock gives us current values.
-    """
+    """Retire selected public tables and audit them in one admin transaction."""
     if not can_cleanup(actor):
         raise PermissionDenied("Administrator table-delete permission is required.")
-    cutoff = (now if now is not None else timezone.now()) - timedelta(
-        minutes=cleanup_minutes()
-    )
+    cutoff = _cutoff(now)
     selected_ids = set(table_ids)
-    deleted_ids = []
-    # Here we lock in a stable order, then check every condition on the locked row.
-    tables = PokerTable.objects.filter(pk__in=selected_ids).order_by("pk").select_for_update()
-    for table in tables:
-        seats = list(table.seats.select_related("user"))
-        bot_seats = [seat for seat in seats if seat.user.is_bot]
-        human_seats = [seat for seat in seats if not seat.user.is_bot]
-        is_empty = table.player_count == 0 and not seats
-        is_abandoned_bot_table = (
-            bool(bot_seats)
-            and not human_seats
-            and len(bot_seats) == table.bot_count == table.player_count
-            and not table.hands.exists()
-        )
-        if not (
-            table.is_public
-            and (is_empty or is_abandoned_bot_table)
-            and table.status in (PokerTable.Status.WAITING, PokerTable.Status.CLOSED)
-            and table.last_activity_at < cutoff
-        ):
-            continue
-        table_id = table.pk
-        LogEntry.objects.log_actions(
-            user_id=actor.pk,
-            queryset=[table],
-            action_flag=DELETION,
-            change_message=(
-                "S23 cleanup: public table without human players; last activity before "
-                f"{cutoff.isoformat()}."
-            ),
-        )
-        for seat in bot_seats:
-            bot_user = seat.user
-            seat.delete()
-            bot_user.delete()
-        table.delete()
-        deleted_ids.append(table_id)
-    return CleanupResult(tuple(deleted_ids), len(selected_ids) - len(deleted_ids))
+    tables = PokerTable.objects.filter(pk__in=selected_ids, is_public=True).order_by("pk").select_for_update()
+    return _summarize(
+        ((table.pk, _retire_inactive_table(table, cutoff, actor)) for table in tables),
+        selected_count=len(selected_ids),
+    )
+
+
+@transaction.atomic
+def _sweep_table(table_id, cutoff):
+    table = PokerTable.objects.select_for_update(skip_locked=True).filter(
+        pk=table_id, status=PokerTable.Status.WAITING,
+    ).first()
+    return _retire_inactive_table(table, cutoff) if table is not None else Outcome.SKIPPED
+
+
+def sweep_inactive_tables(*, now=None):
+    """Retire stale public or private tables without blocking active writers."""
+    cutoff = _cutoff(now)
+    human_seats = TableSeat.objects.filter(table_id=OuterRef("pk"), user__is_bot=False)
+    invitations = TableInvitation.objects.filter(table_id=OuterRef("pk"))
+    candidates = PokerTable.objects.filter(
+        ~Exists(human_seats), ~Exists(invitations),
+        status=PokerTable.Status.WAITING, last_activity_at__lt=cutoff,
+    ).order_by("pk").values_list("pk", flat=True)
+    return _summarize(
+        (table_id, _sweep_table(table_id, cutoff)) for table_id in candidates.iterator(chunk_size=100)
+    )

@@ -1,12 +1,13 @@
 """Authoritative no-limit Texas Hold'em hand and betting operations."""
 
+from collections import defaultdict
 from datetime import timedelta
 import random
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.db import transaction
-from django.db.models import F, Q
+from django.db.models import F, Q, Sum
 from django.http import Http404
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
@@ -21,6 +22,7 @@ from .live_updates import queue_game_update
 from .seating import latest_cash_out, pending_cash_outs, settle_pending_cash_outs
 
 TURN_SECONDS = 30
+ACTION_FEED_PAGE_SIZE = 200
 
 
 class GameConflict(Exception):
@@ -171,8 +173,7 @@ def start_hand_if_ready(table):
     hand.current_bet = max(p.round_contribution for p in participants)
     hand.save(update_fields=["current_bet"])
     table.status = PokerTable.Status.PLAYING
-    table.last_activity_at = timezone.now()
-    table.save(update_fields=["status", "last_activity_at"])
+    table.save(update_fields=["status"])
     _progress(hand, table, timezone.now(), after_position=big_blind.position)
     return hand
 
@@ -316,8 +317,7 @@ def _finish_hand(hand, table, players, now, showdown):
         "status", "street", "turn_user", "turn_started_at", "turn_deadline", "completed_at",
     ])
     table.status = PokerTable.Status.WAITING
-    table.last_activity_at = now
-    table.save(update_fields=["status", "last_activity_at"])
+    table.save(update_fields=["status"])
 
     starting_stacks = [player.starting_stack for player in players]
     practice = table.bot_count > 0 or any(player.user.is_bot for player in players)
@@ -491,6 +491,48 @@ def _summary(hand):
     }
 
 
+def _action_feed(table, current, last, after_action_id):
+    """Project committed actions in table order, including across redeals."""
+    actions = PokerAction.objects.filter(hand__table=table)
+    ordered = actions.select_related("hand", "participant__user").order_by("pk")
+    totals = defaultdict(int)
+    has_more = False
+    if after_action_id is None:
+        rows = list(ordered.filter(hand_id__in=[hand.pk for hand in (last, current) if hand]))
+    else:
+        rows = list(ordered.filter(pk__gt=after_action_id)[:ACTION_FEED_PAGE_SIZE + 1])
+        has_more = len(rows) > ACTION_FEED_PAGE_SIZE
+        rows = rows[:ACTION_FEED_PAGE_SIZE]
+        # Seed each street's total when a catch-up page starts part way through it.
+        prior = actions.filter(
+            hand_id__in={action.hand_id for action in rows}, pk__lte=after_action_id,
+        ).values("participant_id", "street").annotate(chips=Sum("amount")).order_by()
+        for row in prior:
+            totals[row["participant_id"], row["street"]] = row["chips"]
+
+    events = []
+    for action in rows:
+        key = (action.participant_id, action.street)
+        totals[key] += action.amount
+        user = action.participant.user
+        events.append({
+            "id": action.pk,
+            "hand_number": action.hand.hand_number,
+            "user_id": user.pk,
+            "username": display_name(user),
+            "is_bot": user.is_bot,
+            "kind": action.kind,
+            "amount": action.amount,
+            "street": action.street,
+            "bet_to": totals[key] if action.kind in (PokerAction.Kind.BET, PokerAction.Kind.RAISE) else None,
+        })
+    return {
+        "events": events,
+        "cursor": rows[-1].pk if rows else (after_action_id or 0),
+        "has_more": has_more,
+    }
+
+
 def _legal_actions(current, participant, seat):
     if participant is None:
         return {
@@ -521,7 +563,8 @@ def _legal_actions(current, participant, seat):
     }
 
 
-def _game_payload(table, viewer_id, *, include_cash_out=False):
+def _game_payload(table, viewer_id, *, include_cash_out=False,
+                  include_action_feed=False, after_action_id=None):
     current = PokerHand.objects.filter(table=table, status=PokerHand.Status.ACTIVE).first()
     last = _latest_completed(table, exclude=current)
     seats = list(TableSeat.objects.filter(table=table).select_related("user").order_by("pk"))
@@ -601,7 +644,7 @@ def _game_payload(table, viewer_id, *, include_cash_out=False):
                 for action in current.actions.select_related("participant__user").order_by("pk")
             ],
         }
-    return {
+    state = {
         "viewer_id": viewer_id,
         "viewer_seat": {
             "id": viewer.pk,
@@ -631,9 +674,13 @@ def _game_payload(table, viewer_id, *, include_cash_out=False):
         ],
         "csrf_token": "",
     }
+    if include_action_feed:
+        state["action_feed"] = _action_feed(table, current, last, after_action_id)
+    return state
 
 
-def get_game_state(table_id, viewer_id, *, include_cash_out=False):
+def get_game_state(table_id, viewer_id, *, include_cash_out=False,
+                   include_action_feed=False, after_action_id=None):
     """Return only the requesting seated player's private game view."""
     table = get_object_or_404(PokerTable.objects.select_related("host"), pk=table_id)
     user = get_user_model().objects.filter(pk=viewer_id, is_active=True).first()
@@ -649,7 +696,10 @@ def get_game_state(table_id, viewer_id, *, include_cash_out=False):
             if completed is not None:
                 return completed
         raise
-    return _game_payload(table, viewer_id, include_cash_out=include_cash_out)
+    return _game_payload(
+        table, viewer_id, include_cash_out=include_cash_out,
+        include_action_feed=include_action_feed, after_action_id=after_action_id,
+    )
 
 
 @transaction.atomic
@@ -673,6 +723,9 @@ def apply_game_action(table_id, user_id, action, raise_to=None, expected_turn=No
         return _game_payload(table, user_id, include_cash_out=True), "Your turn expired; the automatic action was applied."
     if actor.seat.is_sitting_out:
         raise GameConflict("Resume play before taking an action.")
+    # Invalid actions roll back this update with the rest of the transaction.
+    table.last_activity_at = now
+    table.save(update_fields=["last_activity_at"])
     _apply_action(hand, table, actor, action, now, raise_to=raise_to)
     queue_game_update(table.pk)
     return _game_payload(table, user_id, include_cash_out=True), None
@@ -752,6 +805,8 @@ def resume_game_play(table_id, user_id):
             return _game_payload(table, user.pk, include_cash_out=True)
         seat.is_sitting_out = False
         seat.save(update_fields=["is_sitting_out"])
+        table.last_activity_at = timezone.now()
+        table.save(update_fields=["last_activity_at"])
         start_hand_if_ready(table)
         queue_game_update(table.pk)
     return _game_payload(table, user.pk, include_cash_out=True)

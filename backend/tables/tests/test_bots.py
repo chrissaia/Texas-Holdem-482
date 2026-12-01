@@ -195,6 +195,8 @@ def test_leaving_a_practice_table_never_refunds_the_table_stack(registered_user)
 def test_worker_applies_a_bot_move_once_and_broadcasts(registered_user):
     table = create_table(registered_user)
     join_table(table.pk, registered_user.pk)
+    before = timezone.now() - timedelta(minutes=6)
+    PokerTable.objects.filter(pk=table.pk).update(last_activity_at=before)
     state = get_game_state(table.pk, registered_user.pk)
     bot_state = next(player for player in state["game"]["players"] if player["is_bot"])
     assert bot_state["username"].startswith("Bot ")
@@ -226,6 +228,8 @@ def test_worker_applies_a_bot_move_once_and_broadcasts(registered_user):
     )
     assert actions.count() == 1
     assert not TableSeat.objects.get(user=bot).is_sitting_out
+    table.refresh_from_db()
+    assert table.last_activity_at == before
 
 
 def test_bot_hands_skip_human_and_bot_progression_rewards(registered_user):

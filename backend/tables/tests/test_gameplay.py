@@ -53,6 +53,22 @@ def test_game_state_shows_only_viewers_private_cards():
     assert len(hand.deck) == 48
 
 
+def test_only_a_committed_human_action_refreshes_activity():
+    table, _, hand = start_heads_up()
+    before = timezone.now() - timedelta(minutes=6)
+    PokerTable.objects.filter(pk=table.pk).update(last_activity_at=before)
+
+    get_game_state(table.pk, hand.turn_user_id)
+    with pytest.raises(GameConflict):
+        apply_game_action(table.pk, hand.turn_user_id, "invalid")
+    table.refresh_from_db()
+    assert table.last_activity_at == before
+
+    apply_game_action(table.pk, hand.turn_user_id, "call")
+    table.refresh_from_db()
+    assert table.last_activity_at > before
+
+
 def test_api_keeps_opponent_cards_private():
     table, users, _ = start_heads_up()
     client = APIClient()
@@ -64,6 +80,51 @@ def test_api_keeps_opponent_cards_private():
     opponent = next(player for player in response.data["game"]["players"] if player["user_id"] == users[1].pk)
     assert opponent["hole_cards"] is None
     assert response["Cache-Control"].find("no-store") >= 0
+
+
+def test_action_feed_preserves_order_across_a_redeal_and_recovers_raise_targets(monkeypatch):
+    table, users, hand = start_heads_up(buy_in=500)
+    client = APIClient()
+    client.force_login(users[0])
+    path = reverse("tables:game", args=[table.pk])
+
+    apply_game_action(table.pk, hand.turn_user_id, "call")
+    first = client.get(path).data["action_feed"]
+    assert [event["kind"] for event in first["events"]] == ["small_blind", "big_blind", "call"]
+    assert not first["has_more"]
+    cursor = first["cursor"]
+
+    for action, target in [("raise", 150), ("call", None), ("check", None), ("raise", 100), ("fold", None)]:
+        hand.refresh_from_db()
+        apply_game_action(table.pk, hand.turn_user_id, action, raise_to=target)
+
+    monkeypatch.setattr("tables.gameplay.ACTION_FEED_PAGE_SIZE", 3)
+    caught_up = []
+    for expected_more in (True, True, False):
+        payload = client.get(path, {"after_action_id": cursor}).data
+        assert payload["game"]["number"] == hand.hand_number + 1
+        page = payload["action_feed"]
+        assert page["has_more"] is expected_more
+        caught_up.extend(page["events"])
+        cursor = page["cursor"]
+
+    assert [event["kind"] for event in caught_up] == [
+        "raise", "call", "check", "bet", "fold", "small_blind", "big_blind",
+    ]
+    assert caught_up[0]["amount"] == 100
+    assert caught_up[0]["bet_to"] == 150
+    assert caught_up[3]["bet_to"] == 100
+    assert [event["hand_number"] for event in caught_up[-3:]] == [
+        hand.hand_number, hand.hand_number + 1, hand.hand_number + 1,
+    ]
+    ids = list(PokerAction.objects.filter(hand__table=table, pk__gt=first["cursor"])
+               .order_by("pk").values_list("pk", flat=True))
+    assert [event["id"] for event in caught_up] == ids
+    assert all("hole_cards" not in event for event in caught_up)
+    assert client.get(path, {"after_action_id": cursor}).data["action_feed"] == {
+        "events": [], "cursor": cursor, "has_more": False,
+    }
+    assert client.get(path, {"after_action_id": -1}).status_code == 400
 
 
 def test_game_action_requires_csrf_and_rejects_client_controlled_fields():
@@ -399,6 +460,8 @@ def test_worker_sits_out_disconnected_player_and_resume_restarts_play():
     from django.core.management import call_command
 
     table, users, hand = start_heads_up()
+    before = timezone.now() - timedelta(minutes=6)
+    PokerTable.objects.filter(pk=table.pk).update(last_activity_at=before)
     actor = next(user for user in users if user.pk == hand.turn_user_id)
     output = StringIO()
     call_command("watch_poker_turns", once=True, stdout=output)
@@ -416,6 +479,7 @@ def test_worker_sits_out_disconnected_player_and_resume_restarts_play():
     assert sum(TableSeat.objects.filter(table=table).values_list("stack", flat=True)) == 200
     table.refresh_from_db()
     assert table.status == PokerTable.Status.WAITING
+    assert table.last_activity_at == before
     call_command("watch_poker_turns", once=True, stdout=output)
     assert hand.actions.filter(kind=PokerAction.Kind.TIMEOUT_FOLD).count() == 1
 
@@ -431,6 +495,8 @@ def test_worker_sits_out_disconnected_player_and_resume_restarts_play():
     assert resumed.status_code == 200, resumed.data
     assert resumed.data["game"]["number"] == 2
     assert not TableSeat.objects.get(user=actor).is_sitting_out
+    table.refresh_from_db()
+    assert table.last_activity_at > before
     assert client.post(url, {}, format="json").data["game"]["number"] == 2
 
 
@@ -453,7 +519,7 @@ def test_resume_only_changes_the_requesting_seat():
 def test_worker_checks_for_free_and_excludes_afk_seat_from_next_hand():
     table, users, hand = start_heads_up(max_players=4)
     third = get_user_model().objects.create_user(
-        username="ready-third", chip_balance=1000, disclaimer_accepted_at=timezone.now()
+        username="ready-third", chip_balance=1_000, disclaimer_accepted_at=timezone.now()
     )
     join_table(table.pk, third.pk)
     apply_game_action(table.pk, hand.turn_user_id, "call")

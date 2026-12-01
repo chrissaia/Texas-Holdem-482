@@ -13,6 +13,7 @@ from .live_updates import queue_game_update
 
 
 class DisclaimerRequired(APIException):
+    """S3: a player must accept the play-money disclaimer before taking a seat."""
     status_code = 403
     default_code = "disclaimer_required"
 
@@ -90,6 +91,8 @@ def join_table(table_id, user_id):
     """Recheck affordability and capacity, then reserve chips for the next hand."""
     table, user = _locked_records(table_id, user_id)
     seat = TableSeat.objects.filter(user=user).first()
+    if not seat and user.disclaimer_accepted_at is None:
+        raise DisclaimerRequired()
     if seat:
         if seat.table_id != table.pk:
             raise SeatingConflict("Leave your current table before joining another.")
@@ -141,6 +144,8 @@ def leave_table(table_id, user_id, *, after_hand=False, seat_id=None):
             seat_id=seat.pk, defaults={"table": table, "user": user},
         )
         if created:
+            table.last_activity_at = timezone.now()
+            table.save(update_fields=["last_activity_at"])
             queue_game_update(table.pk)
         return _payload(table, user, seat)
     cash_out = _release_seat(table, user, seat)

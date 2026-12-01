@@ -7,6 +7,8 @@ from rest_framework import serializers
 
 from .models import BOT_DIFFICULTIES, MAX_CHIPS, PokerTable
 
+MAX_TABLE_NAME = PokerTable._meta.get_field("name").max_length
+
 
 class WholeNumberField(serializers.IntegerField):
     """Reject booleans, fractions and malformed values before integer validation."""
@@ -20,6 +22,7 @@ class WholeNumberField(serializers.IntegerField):
 class TableSerializer(serializers.ModelSerializer):
     """Validate table settings and serialize the safe public table representation."""
     host = serializers.SerializerMethodField()
+    name = serializers.CharField(required=False, allow_blank=True, max_length=MAX_TABLE_NAME)
     max_players = WholeNumberField(min_value=2, max_value=9)
     buy_in = WholeNumberField(min_value=1, max_value=MAX_CHIPS)
     minimum_balance = WholeNumberField(min_value=1, max_value=MAX_CHIPS)
@@ -62,6 +65,12 @@ class TableSerializer(serializers.ModelSerializer):
 
     def validate(self, attrs):
         """Check cross-field rules and return validated attributes or field errors."""
+        if not attrs.get("name"):
+            request = self.context.get("request")
+            username = request.user.get_username() if request else ""
+            suffix = "'s Table"
+            host_name = username[:MAX_TABLE_NAME - len(suffix)].strip()
+            attrs["name"] = f"{host_name}{suffix}" if host_name else "Poker Table"
         bot_count = attrs.get("bot_count", 0)
         if bot_count >= attrs["max_players"]:
             raise serializers.ValidationError({
