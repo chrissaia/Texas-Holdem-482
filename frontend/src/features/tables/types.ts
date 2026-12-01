@@ -90,6 +90,25 @@ export type ActivePokerGame = {
   actions: { username: string; kind: string; amount: number; street: string }[]
 }
 
+export type GameActionEvent = {
+  id: number
+  hand_number: number
+  user_id: number
+  username: string
+  is_bot: boolean
+  kind: 'small_blind' | 'big_blind' | 'fold' | 'check' | 'call' | 'bet' |
+    'raise' | 'all_in' | 'timeout_check' | 'timeout_fold'
+  amount: number
+  street: ActivePokerGame['street']
+  bet_to: number | null
+}
+
+export type GameActionFeed = {
+  events: GameActionEvent[]
+  cursor: number
+  has_more: boolean
+}
+
 export type GameState = {
   viewer_id: number
   table: {
@@ -105,6 +124,7 @@ export type GameState = {
     big_blind: number
   }
   game: ActivePokerGame | null
+  action_feed?: GameActionFeed
   last_hand: {
     number: number
     pot: number

@@ -65,6 +65,51 @@ def test_api_keeps_opponent_cards_private():
     assert response["Cache-Control"].find("no-store") >= 0
 
 
+def test_action_feed_preserves_order_across_a_redeal_and_recovers_raise_targets(monkeypatch):
+    table, users, hand = start_heads_up(buy_in=500)
+    client = APIClient()
+    client.force_login(users[0])
+    path = reverse("tables:game", args=[table.pk])
+
+    apply_game_action(table.pk, hand.turn_user_id, "call")
+    first = client.get(path).data["action_feed"]
+    assert [event["kind"] for event in first["events"]] == ["small_blind", "big_blind", "call"]
+    assert not first["has_more"]
+    cursor = first["cursor"]
+
+    for action, target in [("raise", 150), ("call", None), ("check", None), ("raise", 100), ("fold", None)]:
+        hand.refresh_from_db()
+        apply_game_action(table.pk, hand.turn_user_id, action, raise_to=target)
+
+    monkeypatch.setattr("tables.gameplay.ACTION_FEED_PAGE_SIZE", 3)
+    caught_up = []
+    for expected_more in (True, True, False):
+        payload = client.get(path, {"after_action_id": cursor}).data
+        assert payload["game"]["number"] == hand.hand_number + 1
+        page = payload["action_feed"]
+        assert page["has_more"] is expected_more
+        caught_up.extend(page["events"])
+        cursor = page["cursor"]
+
+    assert [event["kind"] for event in caught_up] == [
+        "raise", "call", "check", "bet", "fold", "small_blind", "big_blind",
+    ]
+    assert caught_up[0]["amount"] == 100
+    assert caught_up[0]["bet_to"] == 150
+    assert caught_up[3]["bet_to"] == 100
+    assert [event["hand_number"] for event in caught_up[-3:]] == [
+        hand.hand_number, hand.hand_number + 1, hand.hand_number + 1,
+    ]
+    ids = list(PokerAction.objects.filter(hand__table=table, pk__gt=first["cursor"])
+               .order_by("pk").values_list("pk", flat=True))
+    assert [event["id"] for event in caught_up] == ids
+    assert all("hole_cards" not in event for event in caught_up)
+    assert client.get(path, {"after_action_id": cursor}).data["action_feed"] == {
+        "events": [], "cursor": cursor, "has_more": False,
+    }
+    assert client.get(path, {"after_action_id": -1}).status_code == 400
+
+
 def test_game_action_requires_csrf_and_rejects_client_controlled_fields():
     table, users, _ = start_heads_up()
     client = APIClient(enforce_csrf_checks=True)

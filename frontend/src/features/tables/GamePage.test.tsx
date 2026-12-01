@@ -1,8 +1,9 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, expect, test, vi } from 'vitest'
 import { GamePage } from './GamePage'
 import { HINTS_STORAGE_KEY } from './hintsPreference'
+import type { GameActionEvent } from './types'
 
 const response = (data: unknown, status = 200) =>
   new Response(JSON.stringify(data), { status })
@@ -116,6 +117,7 @@ const state = {
 }
 
 afterEach(() => {
+  vi.useRealTimers()
   localStorage.removeItem(HINTS_STORAGE_KEY)
   vi.unstubAllGlobals()
   vi.clearAllMocks()
@@ -139,12 +141,119 @@ test('shows the active game, identifies the viewer, and hides opponent cards', a
   expect(await screen.findByRole('heading', { name: 'Riverside table' })).toBeVisible()
   expect(screen.getByText('Player One (You)')).toBeVisible()
   expect(screen.getByText('Bot Charlie')).toBeVisible()
-  expect(screen.getByText(/BOT · In hand/)).toBeVisible()
+  expect(within(screen.getByRole('article', { name: 'Bot Charlie' })).getByText('Bot')).toBeVisible()
+  expect(screen.getByText('YOUR TURN')).toBeVisible()
+  expect(screen.getByRole('img', { name: 'Dealer' })).toBeVisible()
+  expect(screen.getByRole('group', { name: 'Current pot 15 chips' })).toBeVisible()
   expect(screen.getAllByLabelText('Hidden card').length).toBeGreaterThan(0)
   expect(screen.getByRole('region', { name: 'Your poker hand' })).toHaveTextContent('Not ranked yet')
   expect(screen.getByLabelText('Your private cards')).toBeVisible()
   expect(screen.getByRole('button', { name: 'Call 5' })).toBeEnabled()
   expect(screen.getByRole('button', { name: 'All-in' })).toBeEnabled()
+  const station = screen.getByRole('region', { name: 'Your poker hand' }).closest('.player-station')
+  expect(station).toContainElement(screen.getByRole('region', { name: 'Betting controls' }))
+})
+
+test('only the viewer gets YOUR TURN and opponents are identified by name', async () => {
+  const players = [
+    { ...state.game.players[0], is_turn: false, folded: true },
+    { ...state.game.players[1], username: 'Riley', is_bot: false, is_turn: true },
+    { ...state.game.players[1], user_id: 30, username: 'Allie', all_in: true },
+  ]
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response({
+    ...state, game: { ...state.game, players, turn_user_id: 20 },
+  })))
+  renderGame()
+
+  expect(await screen.findByText('Riley to act')).toBeVisible()
+  expect(screen.queryByText('YOUR TURN')).not.toBeInTheDocument()
+  expect(screen.getByRole('article', { name: 'Riley' })).toHaveClass('active-turn')
+  expect(within(screen.getByRole('article', { name: 'Player One (You)' })).getByText('Folded')).toBeVisible()
+  expect(within(screen.getByRole('article', { name: 'Allie' })).getByText('All-in')).toBeVisible()
+})
+
+test('catches up every recorded action across a redeal and holds each seat label for two seconds', async () => {
+  const baseAction: GameActionEvent = {
+    id: 101, hand_number: 4, user_id: 10, username: 'Player One', is_bot: false,
+    kind: 'raise', amount: 100, street: 'preflop', bet_to: 150,
+  }
+  const call: GameActionEvent = {
+    ...baseAction, id: 102, user_id: 20, username: 'Bot Charlie', is_bot: true,
+    kind: 'call', amount: 50, bet_to: null,
+  }
+  const fold: GameActionEvent = { ...baseAction, id: 103, kind: 'fold', amount: 0, bet_to: null, street: 'flop' }
+  const nextHand = {
+    ...state,
+    game: { ...state.game, number: 5 },
+    last_hand: {
+      number: 4, pot: 200,
+      winners: [{ user_id: 20, username: 'Bot Charlie', amount: 200, hand: null }],
+      board: [],
+    },
+  }
+  let finishPage!: (response: Response) => void
+  const fetch = vi.fn()
+    .mockResolvedValueOnce(response({ ...state, action_feed: { events: [], cursor: 100, has_more: false } }))
+    .mockImplementationOnce(() => new Promise(resolve => { finishPage = resolve }))
+    .mockResolvedValueOnce(response({ ...nextHand, action_feed: { events: [fold], cursor: 103, has_more: false } }))
+  vi.stubGlobal('fetch', fetch)
+  vi.stubGlobal('WebSocket', MockWebSocket)
+  renderGame()
+  await screen.findByText('Live updates on')
+  vi.useFakeTimers()
+
+  await act(async () => { sockets[0].notify() })
+  await act(async () => { sockets[0].notify() })
+  expect(fetch.mock.calls.map(([path]) => path)).toEqual([
+    '/api/tables/1/game/', '/api/tables/1/game/?after_action_id=100',
+  ])
+  await act(async () => {
+    finishPage(response({ ...nextHand, action_feed: { events: [baseAction, call], cursor: 102, has_more: true } }))
+  })
+  expect(fetch.mock.calls.map(([path]) => path)).toEqual([
+    '/api/tables/1/game/', '/api/tables/1/game/?after_action_id=100', '/api/tables/1/game/?after_action_id=102',
+  ])
+  const player = within(screen.getByRole('article', { name: 'Player One (You)' }))
+  const bot = within(screen.getByRole('article', { name: 'Bot Charlie' }))
+  expect(player.getByText('Raise to 150')).toBeVisible()
+  expect(player.queryByText('Raise to 100')).not.toBeInTheDocument()
+  expect(bot.getByText('Call 50')).toBeVisible()
+  expect(screen.getByRole('region', { name: 'Hand #4 result' })).toHaveTextContent('Bot Charlie won 200 chips')
+  const list = within(screen.getByRole('region', { name: 'Actions for hand 4' }))
+  expect(list.getAllByRole('listitem').map(item => item.lastElementChild?.textContent)).toEqual([
+    'Raise to 150', 'Call 50', 'Fold',
+  ])
+
+  await act(async () => { await vi.advanceTimersByTimeAsync(1999) })
+  expect(player.getByText('Raise to 150')).toBeVisible()
+  await act(async () => { await vi.advanceTimersByTimeAsync(1) })
+  expect(player.getByText('Fold')).toBeVisible()
+  expect(bot.queryByText('Call 50')).not.toBeInTheDocument()
+  await act(async () => { await vi.advanceTimersByTimeAsync(2000) })
+  expect(player.queryByText('Fold')).not.toBeInTheDocument()
+  expect(list.getByText('Fold')).toBeVisible()
+})
+
+test('keeps the raise presets and offers only legal current-bet multiples', async () => {
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response(state)))
+  const first = renderGame()
+  const sizing = within(await screen.findByRole('group', { name: 'Raise sizing shortcuts' }))
+  for (const name of [/^Min/, /^Half Pot/, /^Pot/, /^Max/]) {
+    expect(sizing.getByRole('button', { name })).toBeEnabled()
+  }
+  fireEvent.click(screen.getByRole('button', { name: '3 times the current bet, 30 chips' }))
+  expect(screen.getByRole('button', { name: 'Raise to 30' })).toBeEnabled()
+  first.unmount()
+
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response({
+    ...state,
+    game: { ...state.game, viewer: { ...state.game.viewer, legal_actions: {
+      ...state.game.viewer.legal_actions, max_raise_to: 25,
+    } } },
+  })))
+  renderGame()
+  expect(await screen.findByRole('button', { name: '2 times the current bet, 20 chips' })).toBeEnabled()
+  expect(screen.queryByRole('button', { name: /3 times the current bet/ })).not.toBeInTheDocument()
 })
 
 test('shows the server-evaluated best hand after the flop', async () => {

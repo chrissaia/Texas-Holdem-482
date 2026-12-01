@@ -51,8 +51,8 @@ export const changeSeat = (id: number, method: 'POST' | 'DELETE', token: string)
     body: JSON.stringify({}),
   })
 
-export const getGame = (id: string) =>
-  request<GameState>(`/api/tables/${id}/game/`)
+export const getGame = (id: string, afterActionId: number | null = null) =>
+  request<GameState>(`/api/tables/${id}/game/${afterActionId === null ? '' : `?after_action_id=${afterActionId}`}`)
 
 export const gameUpdatesUrl = (id: string) => {
   const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:'

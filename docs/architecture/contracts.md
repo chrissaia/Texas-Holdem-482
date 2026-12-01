@@ -249,7 +249,12 @@ The gameplay screen is `/tables/<id>/play`. It bootstraps and recovers through
 the private REST endpoint, and receives authenticated table-scoped WebSocket
 change signals after committed seating, action, and timeout updates. Each client
 then fetches its own authorized state; WebSocket messages never contain cards or
-other private game state. Redis backs the shared Channels layer in Compose and
+other private game state. The seated-player GET includes an ordered `action_feed`
+for the current and last completed hands on load. Subsequent reads can pass
+`after_action_id` to catch up across hands and page through any missed actions.
+The feed reports recorded chips contributed in `amount` and the cumulative
+street target in `bet_to` for bets and raises.
+Redis backs the shared Channels layer in Compose and
 multi-process deployments. The in-memory layer supports native single-process
 development only. The read-only spectator endpoint remains a separate
 projection and never receives this seated-player payload.
