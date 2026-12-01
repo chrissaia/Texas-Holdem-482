@@ -5,7 +5,7 @@ import { DisclaimerDialog } from '../disclaimer/Disclaimer'
 import { useProfile } from '../profile/context'
 import { changeSeat, getSeat } from './api'
 
-export function useTableJoin() {
+export function useTableJoin({ replace = false } = {}) {
   const navigate = useNavigate()
   const { refresh: refreshProfile } = useProfile()
   const [joiningTableId, setJoiningTableId] = useState<number | null>(null)
@@ -63,7 +63,7 @@ export function useTableJoin() {
       }
       refreshProfile()
       if (mounted.current) {
-        void navigate(`/tables/${tableId}/play`)
+        void navigate(`/tables/${tableId}/play`, { replace })
         openingGame = true
       }
     } catch (reason) {

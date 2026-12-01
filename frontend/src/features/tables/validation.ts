@@ -20,8 +20,8 @@ export const DEFAULT_TABLE: TableInput = {
 /** Check table names, seating, chip limits and relationships before submission. */
 export function validateTable(input: TableInput): FieldErrors {
   const errors: FieldErrors = {}
-  if (!input.name.trim() || input.name.trim().length > 80) {
-    errors.name = ['Enter a table name between 1 and 80 characters.']
+  if (input.name.trim().length > 80) {
+    errors.name = ['Use 80 characters or fewer for the table name.']
   }
   for (const field of [
     'buy_in',

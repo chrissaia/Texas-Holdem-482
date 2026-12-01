@@ -11,6 +11,9 @@ import {
 } from './validation'
 
 const input = { ...DEFAULT_TABLE, name: 'Friday poker' }
+test.each(['', '   '])('accepts an optional table name %j', name => {
+  expect(validateTable({ ...input, name })).toEqual({})
+})
 test.each(SEAT_OPTIONS)(
   'accepts %i seats with valid chip settings',
   /* Handle the enclosing callback using the current operation's state. */

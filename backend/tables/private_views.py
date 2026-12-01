@@ -29,7 +29,7 @@ def private_tables(request):
     if request.method == "GET":
         tables = visible_tables(request.user).filter(is_public=False).exclude(status="closed").select_related("host")
         return Response({"results": TableSerializer(tables, many=True).data, "csrf_token": get_token(request)})
-    serializer = TableSerializer(data=request.data)
+    serializer = TableSerializer(data=request.data, context={"request": request})
     serializer.is_valid(raise_exception=True)
     with transaction.atomic():
         table = serializer.save(host=request.user, is_public=False)

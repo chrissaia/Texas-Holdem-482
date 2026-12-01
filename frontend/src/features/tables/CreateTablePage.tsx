@@ -1,25 +1,12 @@
-/**
- * Module: tables/CreateTablePage.tsx.
- * Render the tables screen, including user actions, loading states and request feedback.
- */
 import { useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ApiError } from '../../api/client'
 import { FormField } from '../../components/FormField'
-import check from '../../assets/figma/circle-check.svg'
 import { createTable } from './api'
-import type {
-  CreationContext,
-  FieldErrors,
-  PokerTable,
-  TableInput,
-} from './types'
-import {
-  DEFAULT_TABLE,
-  MAX_CHIPS,
-  SEAT_OPTIONS,
-  validateTable,
-} from './validation'
+import type { CreationContext, FieldErrors, PokerTable, TableInput } from './types'
+import { useTableJoin } from './useTableJoin'
+import { DEFAULT_TABLE, MAX_CHIPS, SEAT_OPTIONS, validateTable } from './validation'
+import './table-setup.css'
 
 export type ContextState = {
   context: CreationContext | null
@@ -27,373 +14,234 @@ export type ContextState = {
   error: string
   refresh: () => void
 }
-/** Format a chip amount for display in the table interface. */
-const format = (n: number) =>
-  Number.isFinite(n) ? n.toLocaleString('en-US') : '-'
 
-/** Render the create table page interface and its current state. */
-export function CreateTablePage({
-  context,
-  loading,
-  error,
-  refresh,
-}: ContextState) {
-  const [input, setInput] = useState<TableInput>({ ...DEFAULT_TABLE })
+type TableDraft = Omit<TableInput, 'big_blind' | 'minimum_balance'>
+const defaultDraft: TableDraft = {
+  name: DEFAULT_TABLE.name,
+  max_players: DEFAULT_TABLE.max_players,
+  buy_in: DEFAULT_TABLE.buy_in,
+  small_blind: DEFAULT_TABLE.small_blind,
+  bot_count: DEFAULT_TABLE.bot_count,
+  bot_difficulty: DEFAULT_TABLE.bot_difficulty,
+}
+
+export function CreateTablePage({ context, loading, error, refresh }: ContextState) {
+  const [input, setInput] = useState(defaultDraft)
+  const [minimumBalance, setMinimumBalance] = useState<number | null>(null)
   const [privateTable, setPrivateTable] = useState(false)
   const [errors, setErrors] = useState<FieldErrors>({})
   const [message, setMessage] = useState('')
+  const [sessionRejected, setSessionRejected] = useState(false)
   const [pending, setPending] = useState(false)
   const [created, setCreated] = useState<PokerTable | null>(null)
+  const { join, joiningTableId, joinError, disclaimer } = useTableJoin({ replace: true })
   const submitting = useRef(false)
   const form = useRef<HTMLFormElement>(null)
+  const advanced = useRef<HTMLDetailsElement>(null)
   const status = useRef<HTMLDivElement>(null)
+  const bigBlind = input.small_blind * 2
 
-  /** Update the chosen form field and clear feedback from the previous submission. */
-  function update<K extends keyof TableInput>(field: K, value: TableInput[K]) {
-    setInput((current) => ({
-      ...current,
-      [field]: value,
-      ...(field === 'small_blind' ? { big_blind: Number(value) * 2 } : {}),
-    }))
+  function clearErrors() {
     setErrors({})
     setMessage('')
+    setSessionRejected(false)
   }
 
-  /** Validate the form and submit its values while preventing duplicate requests. */
+  function update<K extends keyof TableDraft>(field: K, value: TableDraft[K]) {
+    setInput(current => ({
+      ...current,
+      [field]: value,
+      ...(field === 'max_players' ? { bot_count: Math.min(current.bot_count, Number(value) - 1) } : {}),
+    }))
+    clearErrors()
+  }
+
+  function showFieldErrors(nextErrors: FieldErrors) {
+    setErrors(nextErrors)
+    if (advanced.current && (nextErrors.name || nextErrors.minimum_balance || nextErrors.bot_difficulty)) {
+      advanced.current.open = true
+    }
+    requestAnimationFrame(() => {
+      (form.current?.querySelector<HTMLElement>('[aria-invalid="true"]') ?? status.current)?.focus()
+    })
+  }
+
   async function submit(event: React.FormEvent) {
     event.preventDefault()
-    if (submitting.current || created || !context?.host) return
-    const nextErrors = validateTable(input)
-    setErrors(nextErrors)
-    setMessage('')
+    if (submitting.current || created || loading || !context?.host) return
+
+    const settings = {
+      ...input,
+      minimum_balance: minimumBalance ?? input.buy_in,
+      big_blind: bigBlind,
+    }
+    const nextErrors = validateTable(settings)
+    clearErrors()
     if (Object.keys(nextErrors).length) {
-      // Wait for React to attach aria-invalid, then move keyboard focus to the first error.
-      requestAnimationFrame(/* Handle the requestAnimationFrame callback using the current operation's state. */ () =>
-        form.current
-          ?.querySelector<HTMLElement>('[aria-invalid="true"]')
-          ?.focus(),
-      )
+      showFieldErrors(nextErrors)
       return
     }
+
     submitting.current = true
     setPending(true)
     try {
-      const table = await createTable(
-        { ...input, name: input.name.trim() },
-        context.csrf_token,
-        privateTable,
-      )
+      const table = await createTable(settings, context.csrf_token, privateTable)
       setCreated(table)
+      void join(table.id)
     } catch (cause) {
       if (cause instanceof ApiError && cause.status === 400) {
-        setErrors(cause.body as FieldErrors)
+        showFieldErrors(cause.body as FieldErrors)
         setMessage('Please check the highlighted settings and try again.')
       } else if (cause instanceof ApiError && cause.status === 403) {
-        setMessage(
-          'Your session could not be verified. Refresh your session or sign in again.',
-        )
+        setSessionRejected(true)
+        setMessage('Your session could not be verified. Refresh your session or sign in again.')
       } else {
-        setMessage(
-          cause instanceof Error
-            ? cause.message
-            : 'Unable to create the table. Try again.',
-        )
+        setMessage(cause instanceof Error ? cause.message : 'Unable to create the table. Try again.')
       }
     } finally {
       submitting.current = false
       setPending(false)
-      requestAnimationFrame(/* Handle the requestAnimationFrame callback using the current operation's state. */ () => status.current?.focus())
     }
   }
 
-  /** Restore the initial form values and clear the completed submission. */
-  function reset() {
-    setInput({ ...DEFAULT_TABLE })
-    setErrors({})
-    setMessage('')
-    setCreated(null)
-    setPrivateTable(false)
-    form.current?.querySelector('input')?.focus()
-  }
+  const suggestedName = context?.host ? `${context.host.username.slice(0, 72).trim()}'s Table` : 'Poker Table'
 
   return (
-    <>
-      <div className="page-intro">
-        <h1>Your table. Your rules.</h1>
-        <p>Set up a poker night in seconds. All stakes use virtual chips.</p>
-      </div>
-      {loading && (
-        <p role="status" className="notice">
-          Checking your session…
-        </p>
-      )}
-      {error && (
-        <div className="notice error-notice" role="alert">
-          {error}{' '}
-          <button type="button" className="text-button" onClick={refresh}>
-            Try again
-          </button>
-        </div>
-      )}
-      {!loading && !error && !context?.host && (
-        <div className="notice">
-          Sign in with a registered account to create a table.{' '}
-          <Link to="/login">Sign in</Link>
-        </div>
-      )}
-      <form ref={form} onSubmit={submit} noValidate>
-        <div className="table-configuration">
-          <div className="configuration-fields">
-            <section className="panel" aria-labelledby="details-title">
-              <h2 id="details-title">Table details</h2>
-              <fieldset className="fields" disabled={pending || !!created}>
-                <FormField
-                  label="Table name"
-                  id="table-name"
-                  value={input.name}
-                  placeholder="The usual crew"
-                  maxLength={80}
-                  required
-                  errors={errors.name}
-                  onChange={/* Return the derived value for the enclosing operation. */ (e) => update('name', e.target.value)}
-                />
-                <div className="form-field">
-                  <label htmlFor="game-type">Game type</label>
-                  <select id="game-type" value="holdem" disabled>
-                    <option value="holdem">Texas Hold’em</option>
-                  </select>
-                </div>
-                <div className="form-field">
-                  <span className="field-label" id="privacy-label">
-                    Privacy
-                  </span>
-                  <label>
-                    <input type="checkbox" checked={privateTable} onChange={e => setPrivateTable(e.target.checked)} />
-                    Private table — invite friends only
+    <div className="table-create-page">
+      <header className="page-intro">
+        <h1>Create Table</h1>
+        <p>Set your stakes and choose who you’ll play.</p>
+      </header>
+      {loading && <p role="status" className="notice">Checking your session…</p>}
+      {error && <div className="notice error-notice" role="alert">
+        {error}{' '}<button type="button" className="text-button" onClick={refresh}>Try again</button>
+      </div>}
+      {!loading && !error && !context?.host && <div className="notice">
+        <Link to="/login">Sign in</Link> with a registered account to create a table.
+      </div>}
+
+      {created ? (
+        <section className="panel created-table" aria-labelledby="created-title">
+          <h2 id="created-title">{created.name} is ready</h2>
+          {joiningTableId !== null && <p role="status">Taking your seat…</p>}
+          {joinError?.tableId === created.id && <p role="alert" className="notice error-notice">
+            {joinError.message}{' '}
+            {joinError.otherTableId && <Link to={`/tables/${joinError.otherTableId}/play`}>Return to your game</Link>}
+          </p>}
+          <div className="setup-actions">
+            <button type="button" className="button primary" disabled={joiningTableId !== null || !!disclaimer}
+              onClick={() => void join(created.id)}>Join &amp; Play</button>
+            <Link className="button" to={`/tables/${created.id}`}>Table details</Link>
+            <Link className="button quiet" to={created.is_public ? '/lobby' : '/tables/private'}>
+              {created.is_public ? 'Back to lobby' : 'My Tables'}
+            </Link>
+          </div>
+        </section>
+      ) : (
+        <form ref={form} className="panel table-setup" onSubmit={submit} noValidate>
+          <fieldset className="setup-fields" disabled={pending}>
+            <fieldset className="visibility-picker">
+              <legend>Visibility</legend>
+              <div className="visibility-options">
+                {[false, true].map(value => (
+                  <label key={String(value)}>
+                    <input type="radio" name="visibility" checked={privateTable === value}
+                      onChange={() => setPrivateTable(value)} />
+                    <span>{value ? 'Private' : 'Public'}</span>
                   </label>
-                  <p className="field-hint divider">
-                    {privateTable ? 'Hidden from the public lobby. Invite friends after creating your table.' : 'Visible in the public lobby.'}
-                  </p>
-                </div>
-                <fieldset className="seat-field">
-                  <legend>Table size</legend>
-                  <div className="seat-options">
-                    {SEAT_OPTIONS.map(/* Convert this item into the value or UI element expected by the collection. */ (n) => (
-                      <label className="seat-option" key={n}>
-                        <input
-                          type="radio"
-                          name="capacity"
-                          value={n}
-                          checked={input.max_players === n}
-                          onChange={/* Return the derived value for the enclosing operation. */ () => update('max_players', n)}
-                        />
-                        <span>{n} seats</span>
-                      </label>
-                    ))}
-                  </div>
-                  {errors.max_players && (
-                    <p className="field-error">
-                      {errors.max_players.join(' ')}
-                    </p>
-                  )}
-                </fieldset>
-                <div className="field-grid">
-                  {(
-                    [
-                      ['buy_in', 'Starting buy-in'],
-                      ['minimum_balance', 'Minimum balance'],
-                      ['small_blind', 'Small blind'],
-                      ['big_blind', 'Big blind'],
-                    ] as const
-                  ).map(/* Convert this item into the value or UI element expected by the collection. */ ([field, label]) => (
-                    <FormField
-                      key={field}
-                      label={label}
-                      id={field}
-                      type="number"
-                      inputMode="numeric"
-                      min={1}
-                      max={
-                        field === 'small_blind'
-                          ? Math.floor(MAX_CHIPS / 2)
-                          : MAX_CHIPS
-                      }
-                      readOnly={field === 'big_blind'}
-                      hint={field === 'big_blind' ? 'Calculated automatically: twice the small blind.' : undefined}
-                      step={1}
-                      required
-                      value={Number.isNaN(input[field]) ? '' : input[field]}
-                      errors={errors[field]}
-                      onChange={/* Return the derived value for the enclosing operation. */ (e) => update(field, e.target.valueAsNumber)}
-                    />
+                ))}
+              </div>
+              {privateTable && <p className="field-hint">Only you and invited friends can join.</p>}
+            </fieldset>
+
+            <div className="setup-grid">
+              <div className="form-field">
+                <label htmlFor="opponents">Opponents</label>
+                <select id="opponents" value={input.bot_count} aria-invalid={!!errors.bot_count}
+                  aria-describedby={errors.bot_count ? 'opponents-error' : undefined}
+                  onChange={event => update('bot_count', Number(event.target.value))}>
+                  {Array.from({ length: input.max_players }, (_, count) => (
+                    <option key={count} value={count}>
+                      {count === 0 ? 'People only (no bots)' : `${count} ${count === 1 ? 'bot' : 'bots'}`}
+                    </option>
                   ))}
-                </div>
-              </fieldset>
-            </section>
-            <section
-              className="panel practice-panel"
-              aria-labelledby="practice-title"
-            >
-              <h2 id="practice-title">Practice opponents</h2>
-              <div className="option-row">
+                </select>
+                {errors.bot_count && <p className="field-error" id="opponents-error">{errors.bot_count.join(' ')}</p>}
+              </div>
+
+              <div className="form-field">
+                <label htmlFor="table-size">Table size</label>
+                <select id="table-size" value={input.max_players} aria-invalid={!!errors.max_players}
+                  aria-describedby={errors.max_players ? 'table-size-error' : undefined}
+                  onChange={event => update('max_players', Number(event.target.value))}>
+                  {SEAT_OPTIONS.map(size => <option key={size} value={size}>{size} seats</option>)}
+                </select>
+                {errors.max_players && <p className="field-error" id="table-size-error">{errors.max_players.join(' ')}</p>}
+              </div>
+
+              <div className="setup-blinds">
+                <FormField label="Small blind" id="small-blind" type="number" inputMode="numeric"
+                  min={1} max={Math.floor(MAX_CHIPS / 2)} step={1} required
+                  value={Number.isNaN(input.small_blind) ? '' : input.small_blind}
+                  errors={errors.small_blind ?? errors.big_blind}
+                  onChange={event => update('small_blind', event.target.valueAsNumber)} />
                 <div className="form-field">
-                  <label htmlFor="bot-count">Number of bots</label>
-                  <select
-                    id="bot-count"
-                    value={input.bot_count}
-                    disabled={pending || !!created}
-                    onChange={event => update('bot_count', Number(event.target.value))}
-                  >
-                    {Array.from({ length: input.max_players }, (_, index) => index).map(count => (
-                      <option key={count} value={count}>
-                        {count === 0 ? 'No bots' : `${count} ${count === 1 ? 'bot' : 'bots'}`}
-                      </option>
-                    ))}
-                  </select>
-                  {errors.bot_count && <p className="field-error">{errors.bot_count.join(' ')}</p>}
+                  <label htmlFor="big-blind">Big blind</label>
+                  <output id="big-blind" htmlFor="small-blind">{Number.isFinite(bigBlind) ? bigBlind : '—'}</output>
                 </div>
-                <div className="form-field">
+              </div>
+
+              <FormField label={input.bot_count ? 'Buy-in (practice chips)' : 'Buy-in (chips)'} id="buy-in"
+                type="number" inputMode="numeric" min={1} max={MAX_CHIPS} step={1} required
+                value={Number.isNaN(input.buy_in) ? '' : input.buy_in} errors={errors.buy_in}
+                onChange={event => update('buy_in', event.target.valueAsNumber)} />
+            </div>
+            {input.bot_count > 0 && <p className="field-hint">Bot games use practice chips and don’t affect your wallet or earn XP.</p>}
+
+            <details ref={advanced} className="setup-advanced">
+              <summary>Advanced settings</summary>
+              <div className="setup-grid">
+                <FormField label="Table name (optional)" id="table-name" value={input.name}
+                  placeholder={suggestedName} maxLength={80} errors={errors.name}
+                  onChange={event => update('name', event.target.value)} />
+                <FormField label="Minimum balance (optional)" id="minimum-balance" type="number"
+                  inputMode="numeric" min={1} max={MAX_CHIPS} step={1}
+                  value={minimumBalance ?? ''} errors={errors.minimum_balance}
+                  placeholder={Number.isFinite(input.buy_in) ? String(input.buy_in) : undefined}
+                  hint="Defaults to the buy-in."
+                  onChange={event => {
+                    setMinimumBalance(event.target.value === '' ? null : event.target.valueAsNumber)
+                    clearErrors()
+                  }} />
+                {(input.bot_count > 0 || errors.bot_difficulty) && <div className="form-field">
                   <label htmlFor="bot-difficulty">Bot difficulty</label>
-                  <select
-                    id="bot-difficulty"
-                    value={input.bot_difficulty}
-                    disabled={pending || !!created || input.bot_count === 0}
-                    onChange={event => {
-                      const difficulty = event.target.value
-                      if (difficulty === 'easy' || difficulty === 'medium' || difficulty === 'hard') {
-                        update('bot_difficulty', difficulty)
-                      }
-                    }}
-                  >
+                  <select id="bot-difficulty" value={input.bot_difficulty} aria-invalid={!!errors.bot_difficulty}
+                    aria-describedby={errors.bot_difficulty ? 'bot-difficulty-error' : undefined}
+                    onChange={event => update('bot_difficulty', event.target.value as TableDraft['bot_difficulty'])}>
                     <option value="easy">Easy</option>
                     <option value="medium">Medium</option>
                     <option value="hard">Hard</option>
                   </select>
-                  {errors.bot_difficulty && <p className="field-error">{errors.bot_difficulty.join(' ')}</p>}
-                </div>
+                  {errors.bot_difficulty && <p className="field-error" id="bot-difficulty-error">{errors.bot_difficulty.join(' ')}</p>}
+                </div>}
               </div>
-              <p className="field-hint divider">
-                Bot tables use practice chips that never affect your wallet and
-                do not award XP or achievements. At least one seat stays open
-                for a human player.
-              </p>
-            </section>
+            </details>
+          </fieldset>
+
+          {message && <div ref={status} tabIndex={-1} className="notice error-notice" role="alert">
+            {message}{' '}{sessionRejected && <button type="button" className="text-button" onClick={refresh}>Refresh session</button>}
+          </div>}
+          <div className="setup-actions">
+            <button className="button primary" type="submit" disabled={pending || loading || !context?.host}>
+              {pending ? 'Creating table…' : 'Create & Play'}
+            </button>
+            <Link className="button quiet" aria-disabled={pending} to="/" onClick={event => {
+              if (pending) event.preventDefault()
+            }}>Cancel</Link>
           </div>
-          <aside className="configuration-summary">
-            <section className="panel" aria-labelledby="public-title">
-              <h2 id="public-title">{privateTable ? "Invite your crew" : "Open to everyone"}</h2>
-              <p className="muted">
-                {privateTable ? "Only you and invited friends can access this table." : "Other players can find this table in the public lobby."}
-              </p>
-              <dl className="summary-list">
-                <div>
-                  <dt>Visibility</dt>
-                  <dd>{privateTable ? "Private" : "Public"}</dd>
-                </div>
-                <div>
-                  <dt>Invitations</dt>
-                  <dd>{privateTable ? "Host invites accepted friends" : "No invite needed"}</dd>
-                </div>
-                <div>
-                  <dt>Players on creation</dt>
-                  <dd>{input.bot_count} / {input.max_players}</dd>
-                </div>
-              </dl>
-            </section>
-            <section
-              className="panel ready-panel"
-              aria-labelledby="ready-title"
-            >
-              <h2 id="ready-title">Ready to host</h2>
-              <h3>{input.name.trim() || 'Your new table'}</h3>
-              <p className="muted">
-                {privateTable ? "Private" : "Public"} · {input.max_players} seats · Texas Hold’em
-                <br />
-                {format(input.small_blind)} / {format(input.big_blind)} blinds ·
-                {input.bot_count === 0
-                  ? ' No bots'
-                  : ` ${input.bot_count} ${input.bot_count === 1 ? 'bot' : 'bots'} · ${input.bot_difficulty}`}
-              </p>
-              <dl className="summary-list">
-                <div>
-                  <dt>Starting buy-in</dt>
-                  <dd>{format(input.buy_in)}</dd>
-                </div>
-                <div>
-                  <dt>Minimum balance</dt>
-                  <dd>{format(input.minimum_balance)}</dd>
-                </div>
-              </dl>
-              <div className="notice success-notice">
-                <img src={check} alt="" />
-                <div>
-                  <strong>Virtual chips. Real company.</strong>
-                  <p>
-                    {input.bot_count > 0
-                      ? 'Practice chips stay at the table and cannot be converted into wallet chips.'
-                      : 'Table chips stay reserved at the table until you leave.'}
-                  </p>
-                </div>
-              </div>
-              <div ref={status} tabIndex={-1} className="submission-status">
-                {message && (
-                  <div className="error-notice notice" role="alert">
-                    {message}
-                    <button
-                      type="button"
-                      className="text-button"
-                      onClick={refresh}
-                    >
-                      Refresh session
-                    </button>
-                  </div>
-                )}
-                {created && (
-                  <div className="notice success-notice" role="status">
-                    <div>
-                      <strong>Table created!</strong>
-                      <p>{created.name} is saved and ready for players.</p>
-                      <Link to={`/tables/${created.id}`}>
-                        View your table →
-                      </Link>
-                      <Link className="created-lobby-link" to="/lobby">
-                        See it in the lobby →
-                      </Link>
-                    </div>
-                  </div>
-                )}
-              </div>
-              {created ? (
-                <button
-                  className="button primary full-width"
-                  type="button"
-                  onClick={reset}
-                >
-                  Create another table
-                </button>
-              ) : (
-                <button
-                  className="button primary full-width"
-                  type="submit"
-                  disabled={pending || loading || !context?.host}
-                >
-                  {pending ? 'Creating table…' : 'Create Table →'}
-                </button>
-              )}
-              <Link
-                className={`button quiet full-width ${pending ? 'disabled-link' : ''}`}
-                aria-disabled={pending}
-                to="/"
-                onClick={/* Return the derived value for the enclosing operation. */ (e) => {
-                  if (pending) e.preventDefault()
-                }}
-              >
-                Cancel
-              </Link>
-            </section>
-          </aside>
-        </div>
-      </form>
-    </>
+        </form>
+      )}
+      {disclaimer}
+    </div>
   )
 }
