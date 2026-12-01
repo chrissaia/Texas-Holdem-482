@@ -75,7 +75,7 @@ export function AppRoutes() {
         accountId={context?.host?.id ?? null}
         registered={!!context?.host}
         identityLoading={loading}
-        enabled={pathname === "/settings" || pathname === "/rewards" || (pathname.startsWith("/tables/") && pathname !== "/tables/create")}
+        enabled={pathname === "/settings" || pathname === "/rewards" || pathname === "/lobby" || (pathname.startsWith("/tables/") && pathname !== "/tables/create")}
       >
         {!loading && context?.host && (
           <RewardNotifications key={context.host.id} />
@@ -113,7 +113,7 @@ export function AppRoutes() {
             <Route path="/statistics" element={<StatisticsPage key={context?.host?.id ?? "anonymous"} />} />
             <Route path="/rewards" element={<RewardsPage />} />
             <Route path="/settings" element={<SettingsPage />} />
-            <Route path="/lobby" element={<LobbyPage />} />
+            <Route path="/lobby" element={<LobbyPage accountId={context?.host?.id ?? null} />} />
             <Route path="/play" element={
               loading ? <p role="status">Checking your account…</p> :
                 error ? <section className="panel">

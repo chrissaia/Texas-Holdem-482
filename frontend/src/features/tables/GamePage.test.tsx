@@ -35,6 +35,7 @@ class MockWebSocket {
 
 const state = {
   viewer_id: 10,
+  viewer_seat: { id: 31, stack: 95, can_leave: false, leave_after_hand: false },
   table: {
     id: 1,
     name: 'Riverside table',
@@ -127,10 +128,68 @@ function renderGame() {
     <MemoryRouter initialEntries={['/tables/1/play']}>
       <Routes>
         <Route path="/tables/:id/play" element={<GamePage />} />
+        <Route path="/tables/:id" element={<h1>Details</h1>} />
+        <Route path="/lobby" element={<h1>Lobby</h1>} />
       </Routes>
     </MemoryRouter>,
   )
 }
+
+test('Leave After Hand queues a request and lets the player finish their turn', async () => {
+  vi.stubGlobal('WebSocket', MockWebSocket)
+  let queued = false
+  const fetch = vi.fn((_path: string, init?: RequestInit) => {
+    if (init?.method === 'DELETE') {
+      queued = true
+      return Promise.resolve(response({ leave_after_hand: true, cash_out: null, chip_balance: 900 }))
+    }
+    if (init?.method === 'POST') {
+      return Promise.resolve(response({
+        cash_out: { seat_id: 31, chips: 95, is_practice: false }, chip_balance: 995, viewer_id: 10,
+      }))
+    }
+    return Promise.resolve(response({
+      ...state, viewer_seat: { ...state.viewer_seat, leave_after_hand: queued },
+    }))
+  })
+  vi.stubGlobal('fetch', fetch)
+  renderGame()
+
+  fireEvent.click(await screen.findByRole('button', { name: 'Leave After Hand' }))
+  expect(await screen.findByText(/Play your hand as usual/)).toBeVisible()
+  expect(screen.getByRole('button', { name: 'Leaving After Hand' })).toBeDisabled()
+  expect(screen.getByRole('button', { name: 'Call 5' })).toBeEnabled()
+  expect(fetch.mock.calls.filter(([, init]) => init?.method === 'DELETE')).toEqual([
+    ['/api/tables/1/seat/', expect.objectContaining({
+      method: 'DELETE', body: JSON.stringify({ seat_id: 31, after_hand: true }),
+      headers: expect.objectContaining({ 'X-CSRFToken': 'game-csrf-token' }),
+    })],
+  ])
+
+  fireEvent.click(screen.getByRole('button', { name: 'Fold' }))
+  expect(await screen.findByRole('heading', { name: 'Lobby' })).toBeVisible()
+})
+
+test('reloading the game can recover a completed cash-out without writing again', async () => {
+  const fetch = vi.fn().mockResolvedValue(response({
+    cash_out: { seat_id: 31, chips: 1400, is_practice: false }, chip_balance: 2900, viewer_id: 10,
+  }))
+  vi.stubGlobal('fetch', fetch)
+  renderGame()
+  expect(await screen.findByRole('heading', { name: 'Lobby' })).toBeVisible()
+  expect(fetch).toHaveBeenCalledExactlyOnceWith('/api/tables/1/game/', { credentials: 'same-origin' })
+})
+
+test('closing or navigating away from the game does not request a cash-out', async () => {
+  const fetch = vi.fn().mockResolvedValue(response(state))
+  vi.stubGlobal('fetch', fetch)
+  renderGame()
+  const details = await screen.findByRole('link', { name: /Back to table details/ })
+  fireEvent(window, new Event('beforeunload'))
+  fireEvent.click(details)
+  expect(await screen.findByRole('heading', { name: 'Details' })).toBeVisible()
+  expect(fetch.mock.calls.some(([, init]) => init?.method === 'DELETE')).toBe(false)
+})
 
 test('shows the active game, identifies the viewer, and hides opponent cards', async () => {
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response(state)))

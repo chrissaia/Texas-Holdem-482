@@ -44,6 +44,7 @@ const seatStatus = {
 const fundedSeat = { id: 17, buy_in: blue.buy_in, stack: blue.buy_in }
 const game: GameState = {
   table: blue, viewer_id: host.id, game: null, last_hand: null, seated_players: [],
+  viewer_seat: { id: fundedSeat.id, stack: fundedSeat.stack, can_leave: true, leave_after_hand: false },
   csrf_token: 'test-csrf',
 }
 /** Respond for this module's test scenario. */
@@ -72,7 +73,11 @@ function setup(
     init?: RequestInit,
   ) => Response | Promise<Response> = /* Return the derived value for the enclosing operation. */ () => respond(results()),
   path = '/lobby',
-  options: { seat?: (init?: RequestInit) => Response | Promise<Response>; anonymous?: boolean } = {},
+  options: {
+    seat?: (init?: RequestInit) => Response | Promise<Response>
+    profile?: () => Response | Promise<Response>
+    anonymous?: boolean
+  } = {},
 ) {
   const fetch = vi
     .fn()
@@ -84,7 +89,7 @@ function setup(
           : url.pathname === '/api/tables/12/seat/'
             ? options.seat?.(init) ?? respond(seatStatus)
             : url.pathname === '/api/profile/'
-              ? respond({ id: host.id, username: host.username, avatar_url: null, chip_balance: 2000, starting_chips_granted_at: null, daily_reward: { amount: 500, available: false, next_claim_at: null }, csrf_token: 'test-csrf' })
+              ? options.profile?.() ?? respond({ id: host.id, username: host.username, avatar_url: null, chip_balance: 2000, starting_chips_granted_at: null, daily_reward: { amount: 500, available: false, next_claim_at: null }, csrf_token: 'test-csrf' })
               : handler(url, init),
       )
     })
@@ -325,6 +330,38 @@ test('full and playing statuses are distinct and unimplemented actions remain di
 
 const seatPosts = (fetch: ReturnType<typeof vi.fn>) =>
   fetch.mock.calls.filter(([path, init]) => path === '/api/tables/12/seat/' && init?.method === 'POST')
+
+test.each([1400, 600])('leaving a waiting game confirms %s chips and immediately updates the wallet', async chips => {
+  let wallet = 1500
+  let finishProfile: ((response: Response) => void) | undefined
+  const profile = () => respond({
+    id: host.id, username: host.username, avatar_url: null, chip_balance: wallet,
+    starting_chips_granted_at: null,
+    daily_reward: { amount: 500, available: false, next_claim_at: null }, csrf_token: 'test-csrf',
+  })
+  const fetch = setup(url => url.pathname.endsWith('/game/')
+    ? respond({ ...game, viewer_seat: { ...game.viewer_seat, stack: chips } })
+    : respond(results()), '/tables/12/play', {
+    profile: () => wallet === 1500 ? profile() : new Promise(resolve => { finishProfile = resolve }),
+    seat: init => {
+      expect(init?.method).toBe('DELETE')
+      wallet += chips
+      return respond({
+        cash_out: { seat_id: fundedSeat.id, chips, is_practice: false },
+        chip_balance: wallet, viewer_id: host.id,
+      })
+    },
+  })
+  await screen.findByRole('link', { name: '1,500 virtual chips' })
+  fireEvent.click(await screen.findByRole('button', { name: 'Leave Table' }))
+  expect(await screen.findByText(`Cashed out ${chips.toLocaleString('en-US')} chips.`)).toBeVisible()
+  expect(screen.getByRole('heading', { name: 'Find your table.' })).toBeVisible()
+  expect(screen.getByRole('link', { name: `${wallet.toLocaleString('en-US')} virtual chips` })).toBeVisible()
+  expect(seatPosts(fetch)).toHaveLength(0)
+  expect(fetch.mock.calls.filter(([, init]) => init?.method === 'DELETE')).toHaveLength(1)
+  await waitFor(() => expect(finishProfile).toBeDefined())
+  finishProfile?.(profile())
+})
 
 test('Play Poker resumes the current game directly, without a buy-in or lobby lookup', async () => {
   const fetch = setup(url => {

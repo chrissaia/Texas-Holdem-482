@@ -18,6 +18,7 @@ function page(registered = true, currentTable = table, loading = false) {
         <Routes>
           <Route path="/" element={<SeatPanel table={currentTable} onSync={sync} />} />
           <Route path="/tables/1/play" element={<h1>Game screen</h1>} />
+          <Route path="/lobby" element={<h1>Lobby</h1>} />
         </Routes>
       </ProfileContext.Provider>
     </MemoryRouter>
@@ -40,18 +41,22 @@ test('joins from details using the server buy-in and opens play directly', async
 })
 
 test('leaving from details keeps the displayed seat and wallet in sync', async () => {
-  let current = funded as typeof funded | typeof status
+  const left = { ...status, cash_out: { seat_id: 1, chips: 100, is_practice: false }, viewer_id: 1 }
+  let released = false
   const fetch = vi.fn((_path: string, init?: RequestInit) => {
-    if (init?.method === 'DELETE') current = status
-    return Promise.resolve(response(current))
+    if (init?.method === 'DELETE') {
+      released = true
+      return Promise.resolve(response(left))
+    }
+    return Promise.resolve(response(released ? status : funded))
   })
   vi.stubGlobal('fetch', fetch)
   render(page())
   expect(await screen.findByRole('link', { name: 'Open poker table' })).toHaveAttribute('href', '/tables/1/play')
   fireEvent.click(screen.getByRole('button', { name: /Leave table/ }))
-  await screen.findByRole('button', { name: /Join & Play/ })
-  expect(fetch.mock.calls[1][1]?.method).toBe('DELETE')
-  expect(sync).toHaveBeenLastCalledWith(status)
+  expect(await screen.findByRole('heading', { name: 'Lobby' })).toBeVisible()
+  expect(fetch.mock.calls[1][1]).toMatchObject({ method: 'DELETE', body: '{"seat_id":1}' })
+  expect(sync).toHaveBeenCalledWith(left)
   expect(refresh).toHaveBeenCalledTimes(1)
 })
 

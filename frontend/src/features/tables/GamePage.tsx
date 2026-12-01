@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { gameUpdatesUrl, getGame, submitGameAction, resumeGamePlay } from './api'
+import { changeSeat, gameUpdatesUrl, getGame, submitGameAction, resumeGamePlay } from './api'
+import { ApiError } from '../../api/client'
 import { GameHints } from './GameHints'
 import { readHintsPreference, saveHintsPreference } from './hintsPreference'
 import type { ActivePokerGame, GamePlayer, GameState } from './types'
+import { useCashOut } from './useCashOut'
 import './game.css'
 
 const SUITS: Record<string, { symbol: string; name: string; red: boolean }> = {
@@ -240,8 +242,10 @@ function GameControls({ state, onAction, pending, secondsLeft, showHints }: {
 
 export function GamePage() {
   const { id = '' } = useParams()
+  const finishCashOut = useCashOut()
   const [state, setState] = useState<GameState | null>(null)
   const [error, setError] = useState('')
+  const [leaveError, setLeaveError] = useState('')
   const [pending, setPending] = useState(false)
   const [attempt, setAttempt] = useState(0)
   const [loadedAttempt, setLoadedAttempt] = useState(-1)
@@ -255,6 +259,10 @@ export function GamePage() {
     getGame(id)
       .then(value => {
         if (active) {
+          if ('cash_out' in value) {
+            finishCashOut(value)
+            return
+          }
           setState(value)
           setError('')
           if (value.game?.turn_deadline) {
@@ -267,7 +275,8 @@ export function GamePage() {
       })
       .catch(reason => {
         if (active) {
-          setState(null)
+          const transient = !(reason instanceof ApiError) || reason.status >= 500
+          setState(current => transient && current?.viewer_seat.leave_after_hand ? current : null)
           setError(reason instanceof Error ? reason.message : 'The poker table could not be loaded.')
         }
       })
@@ -275,7 +284,7 @@ export function GamePage() {
         if (active) setLoadedAttempt(attempt)
       })
     return () => { active = false }
-  }, [id, attempt])
+  }, [id, attempt, finishCashOut])
 
   useEffect(() => {
     if (!hasGameAccess || typeof WebSocket === 'undefined') return
@@ -315,6 +324,13 @@ export function GamePage() {
     }
   }, [id, hasGameAccess])
 
+  const leavingAfterHand = state?.viewer_seat.leave_after_hand
+  useEffect(() => {
+    if (!leavingAfterHand || liveConnected) return
+    const timer = window.setInterval(() => setAttempt(value => value + 1), 3000)
+    return () => window.clearInterval(timer)
+  }, [leavingAfterHand, liveConnected])
+
   const deadline = state?.game?.turn_deadline
   useEffect(() => {
     if (!deadline) return
@@ -352,6 +368,10 @@ export function GamePage() {
       const game = state.game
       const turn = game?.turn_started_at ? { hand_id: game.id, turn_started_at: game.turn_started_at } : undefined
       const value = await submitGameAction(id, action, state.csrf_token, raiseTo, turn)
+      if ('cash_out' in value) {
+        finishCashOut(value)
+        return
+      }
       setState(value)
       if (value.game?.turn_deadline) {
         setClock({
@@ -373,9 +393,39 @@ export function GamePage() {
     setError('')
     try {
       const value = await resumeGamePlay(id, state.csrf_token)
-      setState(value)
+      if ('cash_out' in value) finishCashOut(value)
+      else setState(value)
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Could not resume play.')
+    } finally {
+      setPending(false)
+    }
+  }
+
+  const leave = async () => {
+    if (!state || pending) return
+    const { id: seatId, can_leave: canLeave } = state.viewer_seat
+    setPending(true)
+    setLeaveError('')
+    try {
+      const value = await changeSeat(state.table.id, 'DELETE', state.csrf_token, {
+        seat_id: seatId, after_hand: !canLeave,
+      })
+      if (value.cash_out) {
+        finishCashOut({
+          cash_out: value.cash_out, chip_balance: value.chip_balance, viewer_id: value.viewer_id,
+        })
+      } else {
+        if (value.leave_after_hand) {
+          setState(current => current && {
+            ...current, viewer_seat: { ...current.viewer_seat, leave_after_hand: true },
+          })
+        }
+        setAttempt(value => value + 1)
+      }
+    } catch (reason) {
+      setLeaveError(reason instanceof Error ? reason.message : 'We could not leave the table.')
+      setAttempt(value => value + 1)
     } finally {
       setPending(false)
     }
@@ -418,6 +468,26 @@ export function GamePage() {
               {liveConnected ? 'Live updates on' : 'Reconnecting to live updates…'}
             </span>
           </header>
+          <section className="panel game-leave" aria-label="Leave the table">
+            <div>
+              <strong>Table stack · {state.viewer_seat.stack.toLocaleString('en-US')} chips</strong>
+              <p className="muted">
+                {state.table.bot_count > 0
+                  ? 'Practice chips are discarded when you leave.'
+                  : 'Your remaining table chips return to your wallet when you leave.'}
+              </p>
+              {leavingAfterHand && (
+                <p role="status">{state.viewer_seat.can_leave
+                  ? 'Your chips are still at the table. Select Leave Table to cash out now.'
+                  : 'You’ll leave when this hand ends. Play your hand as usual.'}</p>
+              )}
+              {leaveError && <p role="alert" className="field-error">{leaveError}</p>}
+            </div>
+            <button type="button" className="button" disabled={pending || (!!leavingAfterHand && !state.viewer_seat.can_leave)}
+              onClick={() => void leave()}>
+              {state.viewer_seat.can_leave ? 'Leave Table' : leavingAfterHand ? 'Leaving After Hand' : 'Leave After Hand'}
+            </button>
+          </section>
           {error && <p className="notice error-notice" role="alert">{error}</p>}
           {viewerSittingOut && <section className="panel" aria-label="Your seat status">
             <p role="status">You missed a turn and are sitting out. Your chips are still at this table.</p>

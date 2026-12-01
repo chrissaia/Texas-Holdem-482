@@ -5,11 +5,13 @@ import { changeSeat, getSeat } from './api'
 import type { SeatStatus } from './api'
 import type { PokerTable } from './types'
 import { useTableJoin } from './useTableJoin'
+import { useCashOut } from './useCashOut'
 
 /** Reserve the server-defined buy-in, with the final check performed on the server. */
 export function SeatPanel({ table, onSync }: {
   table: PokerTable; onSync: (status: SeatStatus) => void
 }) {
+  const finishCashOut = useCashOut()
   const { registered, loading: identityLoading, refresh: refreshProfile } = useProfile()
   const { join, joiningTableId, joinError, disclaimer } = useTableJoin()
   const [status, setStatus] = useState<SeatStatus | null>(null)
@@ -51,14 +53,17 @@ export function SeatPanel({ table, onSync }: {
   }, [table.id, registered, pending, attempt, onSync])
 
   const leave = async () => {
-    if (!status || pending) return
+    if (!status?.seat || pending) return
     setLeaving(true)
     setLeaveError('')
     try {
-      const value = await changeSeat(table.id, 'DELETE', status.csrf_token)
+      const value = await changeSeat(table.id, 'DELETE', status.csrf_token, { seat_id: status.seat.id })
       setStatus(value)
       onSync(value)
-      refreshProfile()
+      if (value.cash_out) finishCashOut({
+        cash_out: value.cash_out, chip_balance: value.chip_balance, viewer_id: value.viewer_id,
+      })
+      else refreshProfile()
     } catch (reason) {
       setLeaveError(reason instanceof Error ? reason.message : 'Your seat could not be changed.')
     } finally { setLeaving(false) }

@@ -3,12 +3,12 @@
  * Render the tables screen, including user actions, loading states and request feedback.
  */
 import { useEffect, useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import { ApiError } from '../../api/client'
 import info from '../../assets/figma/info.svg'
 import { useProfile } from '../profile/context'
 import { listTables } from './api'
-import type { TableList } from './types'
+import type { CashOutResult, TableList } from './types'
 import { useTableJoin } from './useTableJoin'
 import { SEAT_OPTIONS } from './validation'
 import './lobby.css'
@@ -17,8 +17,9 @@ import './lobby.css'
 const format = (n: number) => n.toLocaleString('en-US')
 
 /** Render the lobby page interface and its current state. */
-export function LobbyPage() {
-  const { registered, loading: identityLoading } = useProfile()
+export function LobbyPage({ accountId }: { accountId: number | null }) {
+  const { registered, loading: identityLoading, profile } = useProfile()
+  const cashOut = (useLocation().state as { cashOut?: CashOutResult } | null)?.cashOut
   const { join, joiningTableId, joinError, disclaimer } = useTableJoin()
   const [params, setParams] = useSearchParams()
   const [attempt, setAttempt] = useState(0)
@@ -95,6 +96,14 @@ export function LobbyPage() {
         </div>
         <p>Live tables. Open seats. A game that fits your pace.</p>
       </div>
+      {cashOut && accountId === cashOut.viewer_id && (
+        <p className="notice success-notice" role="status">
+          <strong>{cashOut.cash_out.is_practice
+            ? 'Left practice table. Practice chips were discarded.'
+            : `Cashed out ${format(cashOut.cash_out.chips)} chips.`}</strong>
+          {' '}Wallet balance: {format(profile?.chip_balance ?? cashOut.chip_balance)} chips.
+        </p>
+      )}
       <div className="lobby-search-controls">
         <form
           className="form-field"
@@ -343,7 +352,7 @@ export function LobbyPage() {
                                 className="button primary table-action"
                                 type="button"
                                 aria-label={`Join & Play at ${table.name}`}
-                                disabled={identityLoading || joiningTableId !== null || !!disclaimer}
+                                disabled={!registered || joiningTableId !== null || !!disclaimer}
                                 onClick={() => void join(table.id)}
                               >
                                 {joiningTableId === table.id ? 'Joining…' : 'Join & Play'}
