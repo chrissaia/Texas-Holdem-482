@@ -106,8 +106,9 @@ Both paths recheck the roster, occupancy count, hands, cash-out records, and
 invitations under the table lock shared by seating and gameplay. Human seats
 stay funded even when sitting out. Active hands, pending cash-outs, and issued
 invitations block cleanup. Bot-only practice seats do not block cleanup.
-Tables with completed hands or cash-out receipts are closed and hidden from the
-lobby, preserving those records. Eligible tables without history are deleted.
+Tables with completed hands, cash-out receipts, or chat history are closed and
+hidden from the lobby, preserving those records. Eligible tables without
+history are deleted.
 
 Human seating changes, valid game actions, and resuming play refresh activity.
 Browsing, bot moves, and automatic timeout actions do not refresh it. A

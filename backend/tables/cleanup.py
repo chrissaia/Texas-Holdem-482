@@ -73,7 +73,7 @@ def _retire_inactive_table(table, cutoff, actor=None):
     ):
         return Outcome.SKIPPED
 
-    if not table.hands.exists() and not cash_outs.exists():
+    if not (table.hands.exists() or cash_outs.exists() or table.chat_messages.exists()):
         try:
             # Roll back any bot removals and the audit if another protected
             # relationship prevents deletion.

@@ -20,8 +20,8 @@ from django.utils import timezone
 from friends.presence import presence_for
 from friends.services import ACCEPTED, involving, player
 from progression.services import record_event
-from tables.access import visible_tables
-from tables.models import TableSeat
+from tables.access import require_table_access, visible_tables
+from tables.models import PokerTable, TableSeat
 
 from .models import DirectMessage, TableMessage
 
@@ -165,7 +165,8 @@ def table_chat(user, table_id, after=None):
 
 @transaction.atomic
 def send_table_message(user, table_id, body):
-    table = _visible_table(user, table_id)
+    table = get_object_or_404(PokerTable.objects.select_for_update(), pk=table_id)
+    require_table_access(table, user)
     if not TableSeat.objects.filter(user=user, table=table).exists():
         raise MessagingError("Take a seat at this table to join the chat.", 403)
     now = timezone.now()

@@ -18,6 +18,7 @@ from django.urls import reverse
 from django.utils import timezone
 from rest_framework.test import APIClient
 
+from messaging.models import TableMessage
 from tables.bot_players import create_bot_seats
 from tables.cleanup import cleanup_tables, sweep_inactive_tables
 from tables.models import PokerHand, PokerTable, SeatCashOut, TableInvitation, TableSeat
@@ -659,6 +660,17 @@ def test_scheduled_cleanup_archives_settled_hands_and_cash_out_receipts(
     assert PokerTable.objects.filter(status=PokerTable.Status.CLOSED).count() == 2
     assert APIClient().get(reverse("tables:create")).data["count"] == 0
     assert not sweep_inactive_tables(now=now).archived_ids
+
+
+def test_scheduled_cleanup_archives_table_chat(table_factory, registered_user):
+    table = table_factory()
+    message = TableMessage.objects.create(table=table, sender=registered_user, body="Good game!")
+
+    assert sweep_inactive_tables().archived_ids == (table.pk,)
+    table.refresh_from_db()
+    assert table.status == PokerTable.Status.CLOSED
+    assert TableMessage.objects.filter(pk=message.pk).exists()
+    assert APIClient().get(reverse("tables:create")).data["count"] == 0
 
 
 def test_scheduled_cleanup_preserves_private_invitations_and_access(table_factory, registered_user):

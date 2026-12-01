@@ -43,8 +43,8 @@ For native development, activate the backend virtual environment and run
 - Human seats, active hands, pending cash-outs, and issued invitations block
   cleanup. Disconnected players keep their reserved stacks under the existing
   turn-timeout and sit-out policy.
-- Empty tables with completed hands or cash-out receipts are closed to preserve
-  history. Unused tables without history are deleted. Closed tables are
+- Empty tables with completed hands, cash-out receipts, or chat are closed to
+  preserve history. Unused tables without history are deleted. Closed tables are
   excluded from lobby results.
 - The worker uses the same table row lock as seating, gameplay, and invitation
   writes. It skips locked rows and checks eligibility on later sweeps. Reads
