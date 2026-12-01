@@ -40,6 +40,8 @@ const state = {
     name: 'Riverside table',
     is_public: true,
     status: 'playing',
+    bot_count: 1,
+    bot_difficulty: 'medium',
     max_players: 6,
     player_count: 2,
     small_blind: 5,
@@ -61,6 +63,7 @@ const state = {
       {
         user_id: 10,
         username: 'Player One',
+        is_bot: false,
         stack: 95,
         round_bet: 5,
         folded: false,
@@ -73,7 +76,8 @@ const state = {
       },
       {
         user_id: 20,
-        username: 'Player Two',
+        username: 'Bot Charlie',
+        is_bot: true,
         stack: 90,
         round_bet: 10,
         folded: false,
@@ -105,8 +109,8 @@ const state = {
   },
   last_hand: null,
   seated_players: [
-    { user_id: 10, username: 'Player One', stack: 95 },
-    { user_id: 20, username: 'Player Two', stack: 90 },
+    { user_id: 10, username: 'Player One', is_bot: false, stack: 95, is_sitting_out: false },
+    { user_id: 20, username: 'Bot Charlie', is_bot: true, stack: 90, is_sitting_out: false },
   ],
   csrf_token: 'game-csrf-token',
 }
@@ -134,7 +138,8 @@ test('shows the active game, identifies the viewer, and hides opponent cards', a
 
   expect(await screen.findByRole('heading', { name: 'Riverside table' })).toBeVisible()
   expect(screen.getByText('Player One (You)')).toBeVisible()
-  expect(screen.getByText('Player Two')).toBeVisible()
+  expect(screen.getByText('Bot Charlie')).toBeVisible()
+  expect(screen.getByText(/BOT · In hand/)).toBeVisible()
   expect(screen.getAllByLabelText('Hidden card').length).toBeGreaterThan(0)
   expect(screen.getByRole('region', { name: 'Your poker hand' })).toHaveTextContent('Not ranked yet')
   expect(screen.getByLabelText('Your private cards')).toBeVisible()
@@ -353,7 +358,7 @@ test('opponent sit-out appears through live updates without exposing their resum
   renderGame()
   await screen.findByText('Live updates on')
   sockets[0].notify()
-  expect(await screen.findByText('Sitting out: Player Two')).toBeVisible()
+  expect(await screen.findByText('Sitting out: Bot Charlie')).toBeVisible()
   expect(screen.queryByRole('button', { name: 'Resume play' })).not.toBeInTheDocument()
 })
 

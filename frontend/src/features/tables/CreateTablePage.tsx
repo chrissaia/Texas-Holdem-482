@@ -236,14 +236,46 @@ export function CreateTablePage({
             >
               <h2 id="practice-title">Practice opponents</h2>
               <div className="option-row">
-                <span className="badge">No bots</span>
-                <button className="button quiet" type="button" disabled>
-                  Bots coming later
-                </button>
+                <div className="form-field">
+                  <label htmlFor="bot-count">Number of bots</label>
+                  <select
+                    id="bot-count"
+                    value={input.bot_count}
+                    disabled={pending || !!created}
+                    onChange={event => update('bot_count', Number(event.target.value))}
+                  >
+                    {Array.from({ length: input.max_players }, (_, index) => index).map(count => (
+                      <option key={count} value={count}>
+                        {count === 0 ? 'No bots' : `${count} ${count === 1 ? 'bot' : 'bots'}`}
+                      </option>
+                    ))}
+                  </select>
+                  {errors.bot_count && <p className="field-error">{errors.bot_count.join(' ')}</p>}
+                </div>
+                <div className="form-field">
+                  <label htmlFor="bot-difficulty">Bot difficulty</label>
+                  <select
+                    id="bot-difficulty"
+                    value={input.bot_difficulty}
+                    disabled={pending || !!created || input.bot_count === 0}
+                    onChange={event => {
+                      const difficulty = event.target.value
+                      if (difficulty === 'easy' || difficulty === 'medium' || difficulty === 'hard') {
+                        update('bot_difficulty', difficulty)
+                      }
+                    }}
+                  >
+                    <option value="easy">Easy</option>
+                    <option value="medium">Medium</option>
+                    <option value="hard">Hard</option>
+                  </select>
+                  {errors.bot_difficulty && <p className="field-error">{errors.bot_difficulty.join(' ')}</p>}
+                </div>
               </div>
               <p className="field-hint divider">
-                This table is for human players. Practice opponents will be
-                available in a future update.
+                Bot tables use practice chips that never affect your wallet and
+                do not award XP or achievements. At least one seat stays open
+                for a human player.
               </p>
             </section>
           </div>
@@ -264,7 +296,7 @@ export function CreateTablePage({
                 </div>
                 <div>
                   <dt>Players on creation</dt>
-                  <dd>0 / {input.max_players}</dd>
+                  <dd>{input.bot_count} / {input.max_players}</dd>
                 </div>
               </dl>
             </section>
@@ -278,7 +310,9 @@ export function CreateTablePage({
                 {privateTable ? "Private" : "Public"} · {input.max_players} seats · Texas Hold’em
                 <br />
                 {format(input.small_blind)} / {format(input.big_blind)} blinds ·
-                No bots
+                {input.bot_count === 0
+                  ? ' No bots'
+                  : ` ${input.bot_count} ${input.bot_count === 1 ? 'bot' : 'bots'} · ${input.bot_difficulty}`}
               </p>
               <dl className="summary-list">
                 <div>
@@ -295,8 +329,9 @@ export function CreateTablePage({
                 <div>
                   <strong>Virtual chips. Real company.</strong>
                   <p>
-                    Creating a table is free. Chips stay in your balance until
-                    joining is available.
+                    {input.bot_count > 0
+                      ? 'Practice chips stay at the table and cannot be converted into wallet chips.'
+                      : 'Table chips stay reserved at the table until you leave.'}
                   </p>
                 </div>
               </div>

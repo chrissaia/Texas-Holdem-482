@@ -28,6 +28,8 @@ const blue: PokerTable = {
   minimum_balance: 1000,
   small_blind: 25,
   big_blind: 50,
+  bot_count: 0,
+  bot_difficulty: 'medium',
   is_public: true,
   player_count: 4,
   status: 'waiting',
@@ -317,8 +319,8 @@ test('full and playing statuses are distinct and unimplemented actions remain di
   )
   expect(await screen.findByText('Full')).toBeVisible()
   expect(screen.getByText('Playing')).toBeVisible()
-  for (const name of ['Friends playing', 'Bot tables'])
-    expect(screen.getByRole('button', { name })).toBeDisabled()
+  expect(screen.getByRole('button', { name: 'Friends playing' })).toBeDisabled()
+  expect(screen.getByRole('button', { name: 'Bot tables' })).toBeEnabled()
 })
 
 const seatPosts = (fetch: ReturnType<typeof vi.fn>) =>
@@ -433,6 +435,19 @@ test('a disclaimer denial on the seat POST reopens the required confirmation', a
   expect(fetch.mock.calls.some(([path]) => path === '/api/tables/12/game/')).toBe(false)
 })
 
+test('bot tables are labeled and the working lobby filter adds its query', async () => {
+  const botTable = { ...blue, bot_count: 2, bot_difficulty: 'hard' as const }
+  const fetch = setup(url =>
+    respond(results(url.searchParams.get('bot_tables') === 'true' ? [botTable] : [blue])),
+  )
+  expect(await screen.findByText('—')).toBeVisible()
+  fireEvent.click(screen.getByRole('button', { name: 'Bot tables' }))
+  expect(await screen.findByText('2 bots · hard')).toBeVisible()
+  await waitFor(() => {
+    const request = listCalls(fetch).at(-1)?.[0]
+    expect(new URL(request!, 'http://local').searchParams.get('bot_tables')).toBe('true')
+  })
+})
 
 test('creation appears in lobby through the new success link', /* Verify creation appears in lobby through the new success link. */ async () => {
   let saved = false

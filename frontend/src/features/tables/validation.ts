@@ -13,6 +13,8 @@ export const DEFAULT_TABLE: TableInput = {
   minimum_balance: 1000,
   small_blind: 25,
   big_blind: 50,
+  bot_count: 0,
+  bot_difficulty: 'medium',
 }
 
 /** Check table names, seating, chip limits and relationships before submission. */
@@ -40,6 +42,16 @@ export function validateTable(input: TableInput): FieldErrors {
   }
   if (!SEAT_OPTIONS.some(/* Handle the some callback using the current operation's state. */ (n) => n === input.max_players))
     errors.max_players = ['Choose a supported table size.']
+  if (
+    !Number.isInteger(input.bot_count) ||
+    input.bot_count < 0 ||
+    input.bot_count >= input.max_players
+  ) {
+    errors.bot_count = ['Choose zero bots or leave at least one seat for a human.']
+  }
+  if (!['easy', 'medium', 'hard'].includes(input.bot_difficulty)) {
+    errors.bot_difficulty = ['Choose a supported bot difficulty.']
+  }
   if (
     !errors.small_blind &&
     !errors.big_blind &&

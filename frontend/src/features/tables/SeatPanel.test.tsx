@@ -5,7 +5,7 @@ import { ProfileContext } from '../profile/context'
 import { SeatPanel } from './SeatPanel'
 import type { PokerTable } from './types'
 
-const table: PokerTable = { id: 1, name: 'Test table', host: { id: 1, username: 'host' }, is_public: true, max_players: 2, buy_in: 100, minimum_balance: 200, small_blind: 5, big_blind: 10, player_count: 0, status: 'waiting', created_at: '', last_activity_at: '' }
+const table: PokerTable = { id: 1, name: 'Test table', host: { id: 1, username: 'host' }, is_public: true, max_players: 2, buy_in: 100, minimum_balance: 200, small_blind: 5, big_blind: 10, bot_count: 0, bot_difficulty: 'medium', player_count: 0, status: 'waiting', created_at: '', last_activity_at: '' }
 const status = { table_id: 1, table_status: 'waiting', player_count: 0, chip_balance: 1000, seat: null, can_leave: true, other_table_id: null, disclaimer_accepted: true, csrf_token: 'server-token' }
 const funded = { ...status, player_count: 1, chip_balance: 900, seat: { id: 1, buy_in: 100, stack: 100 } }
 const response = (body: unknown, code = 200) => new Response(JSON.stringify(body), { status: code })
@@ -62,6 +62,17 @@ test('insufficient chips block joining and explain the threshold', async () => {
   expect(await screen.findByRole('button', { name: /Join & Play/ })).toBeDisabled()
   expect(screen.getByText(/You need at least 200 chips/)).toBeInTheDocument()
   expect(fetch).toHaveBeenCalledTimes(1)
+})
+
+test('practice bots allow joining without wallet chips', async () => {
+  const fetch = vi.fn((_path: string, init?: RequestInit) =>
+    Promise.resolve(response({ ...(init?.method === 'POST' ? funded : status), chip_balance: 0 })),
+  )
+  vi.stubGlobal('fetch', fetch)
+  render(page(true, { ...table, bot_count: 1 }))
+  expect(await screen.findByText(/never affect your wallet/)).toBeInTheDocument()
+  fireEvent.click(await screen.findByRole('button', { name: /practice chips/ }))
+  expect(await screen.findByRole('heading', { name: 'Game screen' })).toBeInTheDocument()
 })
 
 test('exact minimum balance allows requesting a seat', async () => {

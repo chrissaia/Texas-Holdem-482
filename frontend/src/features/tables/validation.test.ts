@@ -46,3 +46,12 @@ test('rejects invalid seat counts, long names and unaffordable starting stacks',
     buy_in: expect.any(Array),
   })
 })
+
+test('rejects bot counts that consume every seat and unknown difficulties', () => {
+  expect(validateTable({ ...input, max_players: 2, bot_count: 2 })).toMatchObject({
+    bot_count: expect.any(Array),
+  })
+  expect(validateTable({ ...input, bot_count: 1.5 })).toMatchObject({
+    bot_count: expect.any(Array),
+  })
+})

@@ -57,6 +57,12 @@ function TableRecord({ id }: { id: string }) {
           <span className="badge">{table.is_public ? "Public" : "Private"} · {table.status}</span>
           <h1>{table.name}</h1>
           <p className="muted">Hosted by {table.host.username}</p>
+          {table.bot_count > 0 && (
+            <p className="notice">
+              Practice table · {table.bot_count} {table.bot_count === 1 ? 'bot' : 'bots'} · {table.bot_difficulty}
+              difficulty. Wallet chips and progression are not affected.
+            </p>
+          )}
           <dl className="summary-list">
             <div>
               <dt>Players</dt>

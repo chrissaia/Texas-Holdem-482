@@ -15,6 +15,8 @@ export type TableInput = {
   minimum_balance: number
   small_blind: number
   big_blind: number
+  bot_count: number
+  bot_difficulty: 'easy' | 'medium' | 'hard'
 }
 export type PokerTable = TableInput & {
   id: number
@@ -42,6 +44,7 @@ export type TableList = {
 export type GamePlayer = {
   user_id: number
   username: string
+  is_bot: boolean
   stack: number
   round_bet: number
   folded: boolean
@@ -77,7 +80,7 @@ export type ActivePokerGame = {
   turn_started_at: string | null
   turn_deadline: string | null
   players: GamePlayer[]
-  waiting_players: { user_id: number; username: string; stack: number; waiting: true }[]
+  waiting_players: { user_id: number; username: string; is_bot: boolean; stack: number; waiting: true }[]
   viewer: {
     user_id: number
     hole_cards: string[] | null
@@ -94,6 +97,8 @@ export type GameState = {
     name: string
     is_public: boolean
     status: PokerTable['status']
+    bot_count: number
+    bot_difficulty: PokerTable['bot_difficulty']
     max_players: number
     player_count: number
     small_blind: number
@@ -106,6 +111,6 @@ export type GameState = {
     winners: { user_id: number; username: string; amount: number; hand: string | null }[]
     board: string[]
   } | null
-  seated_players: { user_id: number; username: string; stack: number; is_sitting_out: boolean }[]
+  seated_players: { user_id: number; username: string; is_bot: boolean; stack: number; is_sitting_out: boolean }[]
   csrf_token: string
 }

@@ -21,6 +21,8 @@ const table = {
   minimum_balance: 1000,
   small_blind: 25,
   big_blind: 50,
+  bot_count: 0,
+  bot_difficulty: 'medium',
   is_public: true,
   player_count: 0,
   status: 'waiting',
@@ -73,6 +75,8 @@ test('creates a real-shaped public table request with CSRF and reads saved detai
     minimum_balance: 1000,
     small_blind: 25,
     big_blind: 50,
+    bot_count: 0,
+    bot_difficulty: 'medium',
   })
   expect(
     screen.queryByRole('button', { name: 'Create Table →' }),
@@ -282,6 +286,20 @@ test('small blind updates the read-only big blind and submits matching whole-chi
   expect(big).toHaveValue(30)
   await submit()
   expect(JSON.parse(fetch.mock.calls[1][1].body)).toMatchObject({ small_blind: 15, big_blind: 30 })
+})
+
+test('configures practice bots and difficulty in the table request', async () => {
+  const fetch = vi.fn().mockResolvedValueOnce(respond(context)).mockResolvedValueOnce(respond(table, 201))
+  vi.stubGlobal('fetch', fetch)
+  start()
+  fireEvent.change(await screen.findByLabelText('Number of bots'), { target: { value: '3' } })
+  fireEvent.change(screen.getByLabelText('Bot difficulty'), { target: { value: 'hard' } })
+  await submit()
+  expect(JSON.parse(fetch.mock.calls[1][1].body)).toMatchObject({
+    bot_count: 3,
+    bot_difficulty: 'hard',
+  })
+  expect(screen.getByText(/3 bots · hard/)).toBeVisible()
 })
 
 /** Private creation must use its protected endpoint without client-owned host fields. */

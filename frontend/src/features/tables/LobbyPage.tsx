@@ -231,10 +231,10 @@ export function LobbyPage() {
           <button
             className="button"
             type="button"
-            disabled
-            title="Bots are coming in a later story"
+            aria-pressed={params.get('bot_tables') === 'true'}
+            onClick={() => updateFilter('bot_tables', params.get('bot_tables') === 'true' ? '' : 'true')}
           >
-            Bot tables
+            {params.get('bot_tables') === 'true' ? '✓ ' : ''}Bot tables
           </button>
         </div>
       </section>
@@ -298,6 +298,7 @@ export function LobbyPage() {
                         <th scope="col">Buy-in</th>
                         <th scope="col">Min. balance</th>
                         <th scope="col">Players</th>
+                        <th scope="col">Practice</th>
                         <th scope="col">Size</th>
                         <th scope="col">Status</th>
                         <th scope="col">
@@ -323,6 +324,7 @@ export function LobbyPage() {
                           <td className="numeric">
                             {table.player_count} / {table.max_players}
                           </td>
+                          <td>{table.bot_count ? `${table.bot_count} bots · ${table.bot_difficulty}` : '—'}</td>
                           <td className="numeric">{table.max_players}</td>
                           <td>
                             <span
@@ -412,8 +414,8 @@ export function LobbyPage() {
           <div>
             <strong>All stakes use virtual chips.</strong>
             <p>
-              Open a table to review its settings. Joining and gameplay will be
-              available in a future update.
+              Bot tables use non-transferable practice chips and do not award
+              XP or achievements.
             </p>
           </div>
         </div>

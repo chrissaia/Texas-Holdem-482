@@ -40,7 +40,7 @@ function PlayerSeat({ player, viewerId, cards = true }: {
         <span className="player-avatar" aria-hidden="true">{player.username.slice(0, 1).toUpperCase()}</span>
         <div>
           <strong>{player.username}{privateView ? ' (You)' : ''}</strong>
-          <span>{player.is_dealer ? 'Dealer' : player.all_in ? 'All-in' : player.folded ? 'Folded' : 'In hand'}</span>
+          <span>{player.is_bot ? 'BOT · ' : ''}{player.is_dealer ? 'Dealer' : player.all_in ? 'All-in' : player.folded ? 'Folded' : 'In hand'}</span>
         </div>
       </div>
       <div className="player-stack">
@@ -54,7 +54,7 @@ function PlayerSeat({ player, viewerId, cards = true }: {
           ))}
         </div>
       )}
-      {player.is_turn && <span className="turn-indicator">YOUR TURN</span>}
+      {player.is_turn && <span className="turn-indicator">{player.is_bot ? 'THINKING…' : 'YOUR TURN'}</span>}
     </article>
   )
 }
@@ -62,6 +62,7 @@ function PlayerSeat({ player, viewerId, cards = true }: {
 function PlayerFromSeat(player: GameState['seated_players'][number]): GamePlayer {
   return {
     ...player,
+    is_bot: player.is_bot,
     round_bet: 0,
     folded: false,
     all_in: false,
@@ -406,6 +407,7 @@ export function GamePage() {
               <span className="eyebrow">RIVR · TEXAS HOLD’EM</span>
               <h1>{state.table.name}</h1>
               <p className="muted">{state.table.small_blind} / {state.table.big_blind} blinds · {state.table.player_count}/{state.table.max_players} players</p>
+              {state.table.bot_count > 0 && <span className="badge">Practice table · {state.table.bot_difficulty} bots</span>}
             </div>
             <button type="button" className="button" aria-label="Hints" aria-pressed={showHints} onClick={() => {
               setShowHints(!showHints)
