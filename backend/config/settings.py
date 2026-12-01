@@ -106,3 +106,6 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 TABLE_CLEANUP_INACTIVITY_MINUTES = int(
     os.environ.get("TABLE_CLEANUP_INACTIVITY_MINUTES", "30")
 )
+POKER_BOT_TURN_DELAY_SECONDS = float(
+    os.environ.get("POKER_BOT_TURN_DELAY_SECONDS", "1")
+)

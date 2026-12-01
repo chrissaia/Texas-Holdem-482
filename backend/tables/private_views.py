@@ -17,6 +17,7 @@ from .models import PokerTable, TableInvitation, TableSeat
 from .permissions import CanHostTable
 from .serializers import TableSerializer, WholeNumberField
 from .seating import SeatingConflict
+from .bot_players import create_bot_seats
 
 
 @never_cache
@@ -32,7 +33,9 @@ def private_tables(request):
     serializer.is_valid(raise_exception=True)
     with transaction.atomic():
         table = serializer.save(host=request.user, is_public=False)
-        record_event(request.user.pk, "game", str(table.pk))
+        create_bot_seats(table)
+        if not table.bot_count:
+            record_event(request.user.pk, "game", str(table.pk))
     return Response(TableSerializer(table).data, status=201)
 
 

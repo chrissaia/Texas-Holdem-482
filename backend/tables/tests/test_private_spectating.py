@@ -112,7 +112,12 @@ def test_spectator_snapshot_is_read_only_and_has_only_public_fields(private_tabl
     response = client.get(url("watch", private_table))
     assert response.status_code == 200 and "no-store" in response["Cache-Control"]
     assert set(response.data) == {"id", "name", "status", "is_public", "host", "max_players", "small_blind", "big_blind", "players", "gameplay_available"}
-    assert response.data["players"] == [{"id": registered_user.pk, "username": registered_user.username, "stack": 100}]
+    assert response.data["players"] == [{
+        "id": registered_user.pk,
+        "username": registered_user.username,
+        "is_bot": False,
+        "stack": 100,
+    }]
     assert response.data["gameplay_available"] is False
     assert client.post(url("watch", private_table), {}, format="json").status_code == 405
     assert client.delete(url("watch", private_table)).status_code == 405

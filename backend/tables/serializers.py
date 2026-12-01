@@ -5,7 +5,7 @@ from collections.abc import Mapping
 from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import serializers
 
-from .models import MAX_CHIPS, PokerTable
+from .models import BOT_DIFFICULTIES, MAX_CHIPS, PokerTable
 
 
 class WholeNumberField(serializers.IntegerField):
@@ -25,13 +25,18 @@ class TableSerializer(serializers.ModelSerializer):
     minimum_balance = WholeNumberField(min_value=1, max_value=MAX_CHIPS)
     small_blind = WholeNumberField(min_value=1, max_value=MAX_CHIPS // 2)
     big_blind = WholeNumberField(min_value=1, max_value=MAX_CHIPS)
+    bot_count = WholeNumberField(min_value=0, max_value=8, required=False, default=0)
+    bot_difficulty = serializers.ChoiceField(
+        choices=BOT_DIFFICULTIES, required=False, default="medium"
+    )
 
     class Meta:
         """Declare Django model or serializer metadata for the enclosing class."""
         model = PokerTable
         fields = (
             "id", "name", "host", "is_public", "max_players", "buy_in",
-            "minimum_balance", "small_blind", "big_blind", "player_count",
+            "minimum_balance", "small_blind", "big_blind", "bot_count",
+            "bot_difficulty", "player_count",
             "status", "created_at", "last_activity_at",
         )
         read_only_fields = (
@@ -46,7 +51,10 @@ class TableSerializer(serializers.ModelSerializer):
         """Validate and normalize external input before it reaches application services."""
         if not isinstance(data, Mapping):
             raise serializers.ValidationError({"non_field_errors": ["Expected a JSON object."]})
-        allowed = {"name", "max_players", "buy_in", "minimum_balance", "small_blind", "big_blind"}
+        allowed = {
+            "name", "max_players", "buy_in", "minimum_balance", "small_blind",
+            "big_blind", "bot_count", "bot_difficulty",
+        }
         errors = {key: ["This field cannot be supplied."] for key in data if key not in allowed}
         if errors:
             raise serializers.ValidationError(errors)
@@ -54,6 +62,11 @@ class TableSerializer(serializers.ModelSerializer):
 
     def validate(self, attrs):
         """Check cross-field rules and return validated attributes or field errors."""
+        bot_count = attrs.get("bot_count", 0)
+        if bot_count >= attrs["max_players"]:
+            raise serializers.ValidationError({
+                "bot_count": ["Leave at least one seat for a human player."]
+            })
         table = PokerTable(**attrs)
         try:
             table.full_clean(exclude=["host"], validate_constraints=False)
@@ -72,6 +85,7 @@ class TableListQuerySerializer(serializers.Serializer):
     max_players = serializers.ChoiceField(required=False, choices=(2, 4, 6, 8, 9))
     available_seats = serializers.ChoiceField(required=False, choices=("true", "false"))
     status = serializers.ChoiceField(required=False, choices=("waiting", "playing"))
+    bot_tables = serializers.ChoiceField(required=False, choices=("true", "false"))
     ordering = serializers.ChoiceField(
         required=False, default="newest",
         choices=("newest", "name", "buy_in", "-buy_in", "blinds", "players"),

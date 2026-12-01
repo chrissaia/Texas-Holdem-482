@@ -6,6 +6,7 @@ from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
 from .access import visible_tables
+from .bot_players import display_name
 from .models import TableSeat
 
 
@@ -20,6 +21,14 @@ def spectator_state(request, pk):
         "id": table.pk, "name": table.name, "status": table.status, "is_public": table.is_public,
         "host": {"id": table.host_id, "username": table.host.username},
         "max_players": table.max_players, "small_blind": table.small_blind, "big_blind": table.big_blind,
-        "players": [{"id": seat.user_id, "username": seat.user.username, "stack": seat.stack} for seat in seats],
+        "players": [
+            {
+                "id": seat.user_id,
+                "username": display_name(seat.user),
+                "is_bot": seat.user.is_bot,
+                "stack": seat.stack,
+            }
+            for seat in seats
+        ],
         "gameplay_available": False,
     })

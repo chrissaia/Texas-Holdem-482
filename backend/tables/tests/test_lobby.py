@@ -159,3 +159,23 @@ def test_created_table_immediately_appears_in_public_lobby():
     assert response.data["results"][0] == created.data
     table.refresh_from_db()
     assert table.last_activity_at == activity
+
+
+def test_bot_filter_returns_only_bot_tables_and_exposes_their_configuration():
+    host = get_user_model().objects.create_user(username="bot-lobby-host")
+    settings = dict(
+        max_players=6, buy_in=1000, minimum_balance=1000,
+        small_blind=25, big_blind=50,
+    )
+    bot_table = PokerTable.objects.create(
+        name="Practice table", host=host, bot_count=2, bot_difficulty="hard", **settings
+    )
+    human_table = PokerTable.objects.create(name="Human table", host=host, **settings)
+
+    bots = list_tables(bot_tables="true")
+    humans = list_tables(bot_tables="false")
+
+    assert ids(bots) == [bot_table.pk]
+    assert bots.data["results"][0]["bot_count"] == 2
+    assert bots.data["results"][0]["bot_difficulty"] == "hard"
+    assert ids(humans) == [human_table.pk]

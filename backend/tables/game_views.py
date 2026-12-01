@@ -53,7 +53,7 @@ def _validate_exact_fields(data, allowed):
 @permission_classes([CanHostTable])
 def game_state(request, pk):
     """Return game information safe for this one seated player."""
-    state = get_game_state(pk, request.user.pk)
+    state = get_game_state(pk, request.user.pk, include_cash_out=True)
     state["csrf_token"] = get_token(request)
     return Response(state)
 
@@ -79,7 +79,7 @@ def game_action(request, pk):
     except GameConflict as error:
         raise GameConflictResponse(str(error)) from error
     state["csrf_token"] = get_token(request)
-    if detail:
+    if detail and "cash_out" not in state:
         return Response({"detail": detail, "game": state}, status=409)
     return Response(state)
 

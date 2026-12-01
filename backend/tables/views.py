@@ -18,6 +18,7 @@ from .models import PokerTable
 from .permissions import CanHostTable, can_host
 from .serializers import TableListQuerySerializer, TableSerializer
 from .pagination import TablePagination
+from .bot_players import create_bot_seats
 
 
 class TableListCreateView(ListCreateAPIView):
@@ -51,6 +52,10 @@ class TableListCreateView(ListCreateAPIView):
             tables = tables.filter(big_blind=filters["big_blind"])
         if "max_players" in filters:
             tables = tables.filter(max_players=filters["max_players"])
+        if filters.get("bot_tables") == "true":
+            tables = tables.filter(bot_count__gt=0)
+        elif filters.get("bot_tables") == "false":
+            tables = tables.filter(bot_count=0)
         if filters.get("available_seats") == "true":
             tables = tables.filter(player_count__lt=F("max_players"))
         if "status" in filters:
@@ -71,7 +76,9 @@ class TableListCreateView(ListCreateAPIView):
     def perform_create(self, serializer):
         """Save a validated table with ownership derived from the authenticated request."""
         table = serializer.save(host=self.request.user)
-        record_event(self.request.user.pk, "game", str(table.pk))
+        create_bot_seats(table)
+        if not table.bot_count:
+            record_event(self.request.user.pk, "game", str(table.pk))
 
 
 @method_decorator(never_cache, name="dispatch")

@@ -7,6 +7,7 @@ from time import monotonic, sleep
 
 import pytest
 from django.contrib.admin.models import DELETION, LogEntry
+from django.contrib.auth import get_user_model
 from django.contrib.auth.models import AnonymousUser, Permission
 from django.core.exceptions import ImproperlyConfigured, PermissionDenied
 from django.db import close_old_connections, connection, transaction
@@ -16,7 +17,7 @@ from django.utils import timezone
 from rest_framework.test import APIClient
 
 from tables.cleanup import cleanup_tables
-from tables.models import PokerTable
+from tables.models import PokerHand, PokerTable, TableSeat
 
 pytestmark = pytest.mark.django_db
 ACTION = "cleanup_old_empty_tables"
@@ -118,6 +119,62 @@ def test_closed_empty_public_tables_are_also_eligible(table_factory, rivr_admin)
     """Verify that closed empty public tables are also eligible."""
     table = table_factory(status=PokerTable.Status.CLOSED)
     assert cleanup_tables(actor=rivr_admin, table_ids=[table.pk]).deleted_ids == (table.pk,)
+
+
+def test_cleanup_deletes_abandoned_bot_only_table(table_factory, registered_user, rivr_admin):
+    """Verify that cleanup removes practice bots with an abandoned, unplayed table."""
+    table = table_factory(bot_count=1, player_count=1)
+    bot = get_user_model().objects.create_user(
+        username="rivr_bot_cleanup",
+        password=None,
+        first_name="Bot Charlie",
+        is_active=False,
+        is_bot=True,
+    )
+    TableSeat.objects.create(user=bot, table=table, buy_in=1000, stack=1000)
+
+    result = cleanup_tables(actor=rivr_admin, table_ids=[table.pk])
+
+    assert result.deleted_ids == (table.pk,)
+    assert not PokerTable.objects.filter(pk=table.pk).exists()
+    assert not get_user_model().objects.filter(pk=bot.pk).exists()
+
+
+@pytest.mark.parametrize("blocker", ["human", "hand"])
+def test_cleanup_preserves_bot_table_with_human_or_hand_history(
+    blocker, table_factory, registered_user, rivr_admin
+):
+    """Verify that cleanup keeps bot tables with human seats or hand history."""
+    table = table_factory(bot_count=1, player_count=1)
+    bot = get_user_model().objects.create_user(
+        username=f"rivr_bot_cleanup_{blocker}",
+        password=None,
+        first_name="Bot Charlie",
+        is_active=False,
+        is_bot=True,
+    )
+    TableSeat.objects.create(user=bot, table=table, buy_in=1000, stack=1000)
+    if blocker == "human":
+        TableSeat.objects.create(
+            user=registered_user, table=table, buy_in=1000, stack=1000
+        )
+        table.player_count = 2
+        table.save(update_fields=["player_count"])
+    else:
+        PokerHand.objects.create(
+            table=table,
+            hand_number=1,
+            min_raise=50,
+            status=PokerHand.Status.COMPLETE,
+            street=PokerHand.Street.COMPLETE,
+            dealer_user=registered_user,
+        )
+
+    result = cleanup_tables(actor=rivr_admin, table_ids=[table.pk])
+
+    assert result.deleted_ids == ()
+    assert PokerTable.objects.filter(pk=table.pk).exists()
+    assert get_user_model().objects.filter(pk=bot.pk).exists()
 
 
 def test_only_selected_tables_are_deleted_and_retries_are_safe(table_factory, rivr_admin):

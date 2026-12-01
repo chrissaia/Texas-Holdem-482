@@ -55,10 +55,19 @@ def cleanup_tables(*, actor, table_ids, now=None):
     # Here we lock in a stable order, then check every condition on the locked row.
     tables = PokerTable.objects.filter(pk__in=selected_ids).order_by("pk").select_for_update()
     for table in tables:
+        seats = list(table.seats.select_related("user"))
+        bot_seats = [seat for seat in seats if seat.user.is_bot]
+        human_seats = [seat for seat in seats if not seat.user.is_bot]
+        is_empty = table.player_count == 0 and not seats
+        is_abandoned_bot_table = (
+            bool(bot_seats)
+            and not human_seats
+            and len(bot_seats) == table.bot_count == table.player_count
+            and not table.hands.exists()
+        )
         if not (
             table.is_public
-            and table.player_count == 0
-            and not table.seats.exists()
+            and (is_empty or is_abandoned_bot_table)
             and table.status in (PokerTable.Status.WAITING, PokerTable.Status.CLOSED)
             and table.last_activity_at < cutoff
         ):
@@ -69,10 +78,14 @@ def cleanup_tables(*, actor, table_ids, now=None):
             queryset=[table],
             action_flag=DELETION,
             change_message=(
-                "S23 cleanup: empty public table; last activity before "
+                "S23 cleanup: public table without human players; last activity before "
                 f"{cutoff.isoformat()}."
             ),
         )
+        for seat in bot_seats:
+            bot_user = seat.user
+            seat.delete()
+            bot_user.delete()
         table.delete()
         deleted_ids.append(table_id)
     return CleanupResult(tuple(deleted_ids), len(selected_ids) - len(deleted_ids))

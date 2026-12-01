@@ -267,6 +267,32 @@ The gameplay UI sends the hand ID and turn timestamp together with
 betting actions so the server can reject a stale click. When sent, both
 fields are required. See the [S22 walkthrough](../team/kelechi/s22-afk-players.md).
 
+## Computer-controlled practice opponents
+
+Table creation accepts `bot_count` (zero through `max_players - 1`) and
+`bot_difficulty` (`easy`, `medium`, or `hard`). Configured bots are created as
+inactive `accounts.User` identities with unusable passwords, occupy ordinary
+`TableSeat` rows, count toward capacity, and receive cards from the S6 dealer.
+The inactive marker and database constraint prevent bot identities from
+authenticating as player accounts.
+
+Bot-enabled tables are practice-only. Human seats receive a table-local
+practice stack without debiting the wallet; leaving discards that stack rather
+than crediting the wallet. Bot stacks are also table-local. This prevents
+bot-funded chips from becoming spendable chips. Bot tables do not record human
+hand/table progression events, XP, or achievements. At least one human seat is
+reserved, and hands start only while a funded human is seated, so an unattended
+bot-only table cannot run indefinitely.
+
+`tables.bot_strategy` uses only the acting bot's hole cards, public board,
+round, pot, call amount, stack, difficulty, and engine-provided legal actions.
+The turn worker processes persisted bot deadlines under the same table lock as
+human actions, and sends the existing post-commit WebSocket notification. Its
+delay is configurable with `POKER_BOT_TURN_DELAY_SECONDS` (default: one
+second); a worker restart resumes from the saved hand deadline. A deterministic
+per-turn seed keeps retries stable. The frontend shows bot seats and provides
+an optional lobby filter for bot-enabled tables.
+
 ## S7 private poker hand view
 
 The seated-player game response includes the viewer's two private cards and, once
