@@ -92,6 +92,18 @@ export type ActivePokerGame = {
   actions: { username: string; kind: string; amount: number; street: string }[]
 }
 
+export type CashOutReceipt = {
+  seat_id: number
+  chips: number
+  is_practice: boolean
+}
+
+export type CashOutResult = {
+  cash_out: CashOutReceipt
+  chip_balance: number
+  viewer_id: number
+}
+
 export type GameActionEvent = {
   id: number
   hand_number: number
@@ -113,6 +125,7 @@ export type GameActionFeed = {
 
 export type GameState = {
   viewer_id: number
+  viewer_seat: { id: number; stack: number; can_leave: boolean; leave_after_hand: boolean }
   table: {
     id: number
     name: string

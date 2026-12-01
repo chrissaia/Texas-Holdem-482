@@ -45,6 +45,7 @@ const seatStatus = {
 const fundedSeat = { id: 17, buy_in: blue.buy_in, stack: blue.buy_in }
 const game: GameState = {
   table: blue, viewer_id: host.id, game: null, last_hand: null, seated_players: [],
+  viewer_seat: { id: fundedSeat.id, stack: fundedSeat.stack, can_leave: true, leave_after_hand: false },
   csrf_token: 'test-csrf',
 }
 /** Respond for this module's test scenario. */
@@ -73,7 +74,11 @@ function setup(
     init?: RequestInit,
   ) => Response | Promise<Response> = /* Return the derived value for the enclosing operation. */ () => respond(results()),
   path = '/lobby',
-  options: { seat?: (init?: RequestInit) => Response | Promise<Response>; anonymous?: boolean } = {},
+  options: {
+    seat?: (init?: RequestInit) => Response | Promise<Response>
+    profile?: () => Response | Promise<Response>
+    anonymous?: boolean
+  } = {},
 ) {
   const fetch = vi
     .fn()
@@ -87,7 +92,7 @@ function setup(
             : url.pathname.startsWith('/api/messages/tables/')
               ? respond({ table_id: blue.id, can_post: false, player_count: blue.player_count, messages: [], csrf_token: 'test-csrf' })
             : url.pathname === '/api/profile/'
-              ? respond({ id: host.id, username: host.username, avatar_url: null, chip_balance: 2000, starting_chips_granted_at: null, daily_reward: { amount: 500, available: false, next_claim_at: null }, csrf_token: 'test-csrf' })
+              ? options.profile?.() ?? respond({ id: host.id, username: host.username, avatar_url: null, chip_balance: 2000, starting_chips_granted_at: null, daily_reward: { amount: 500, available: false, next_claim_at: null }, csrf_token: 'test-csrf' })
               : url.pathname === '/api/profile/ads/'
                 ? respond({ ads: [], daily_limit: 3, remaining: 3 })
                 : handler(url, init),
@@ -114,6 +119,11 @@ const listCalls = (fetch: ReturnType<typeof vi.fn>) =>
 function openFilters() {
   fireEvent.click(screen.getByText(/^Filters/, { selector: 'summary' }))
 }
+async function clickJoinButton() {
+  const button = await screen.findByRole('button', { name: 'Join & Play at Blue Hour' })
+  await waitFor(() => expect(button).toBeEnabled())
+  fireEvent.click(button)
+}
 
 afterEach(/* Restore test isolation after the preceding scenario. */ () => vi.unstubAllGlobals())
 
@@ -129,7 +139,9 @@ test('loads public database-shaped data and opens saved table details', /* Verif
   expect(within(table).getByText('25 / 50')).toBeVisible()
   expect(within(table).getByText('2 open')).toBeVisible()
   expect(within(table).getByText('1,000')).toBeVisible()
-  expect(within(table).getByRole('button', { name: 'Join & Play at Blue Hour' })).toBeEnabled()
+  await waitFor(() => expect(
+    within(table).getByRole('button', { name: 'Join & Play at Blue Hour' }),
+  ).toBeEnabled())
   fireEvent.click(screen.getByRole('link', { name: 'Details for Blue Hour' }))
   expect(await screen.findByText('Hosted by Mira')).toBeVisible()
   expect(await screen.findByRole('button', { name: /Join & Play/ })).toBeEnabled()
@@ -340,6 +352,38 @@ test('full and playing statuses are distinct and filters show only implemented o
 const seatPosts = (fetch: ReturnType<typeof vi.fn>) =>
   fetch.mock.calls.filter(([path, init]) => path === '/api/tables/12/seat/' && init?.method === 'POST')
 
+test.each([1400, 600])('leaving a waiting game confirms %s chips and immediately updates the wallet', async chips => {
+  let wallet = 1500
+  let finishProfile: ((response: Response) => void) | undefined
+  const profile = () => respond({
+    id: host.id, username: host.username, avatar_url: null, chip_balance: wallet,
+    starting_chips_granted_at: null,
+    daily_reward: { amount: 500, available: false, next_claim_at: null }, csrf_token: 'test-csrf',
+  })
+  const fetch = setup(url => url.pathname.endsWith('/game/')
+    ? respond({ ...game, viewer_seat: { ...game.viewer_seat, stack: chips } })
+    : respond(results()), '/tables/12/play', {
+    profile: () => wallet === 1500 ? profile() : new Promise(resolve => { finishProfile = resolve }),
+    seat: init => {
+      expect(init?.method).toBe('DELETE')
+      wallet += chips
+      return respond({
+        cash_out: { seat_id: fundedSeat.id, chips, is_practice: false },
+        chip_balance: wallet, viewer_id: host.id,
+      })
+    },
+  })
+  await screen.findByRole('link', { name: '1,500 virtual chips' })
+  fireEvent.click(await screen.findByRole('button', { name: 'Leave Table' }))
+  expect(await screen.findByText(`Cashed out ${chips.toLocaleString('en-US')} chips.`)).toBeVisible()
+  expect(screen.getByRole('heading', { name: 'Lobby' })).toBeVisible()
+  expect(screen.getByRole('link', { name: `${wallet.toLocaleString('en-US')} virtual chips` })).toBeVisible()
+  expect(seatPosts(fetch)).toHaveLength(0)
+  expect(fetch.mock.calls.filter(([, init]) => init?.method === 'DELETE')).toHaveLength(1)
+  await waitFor(() => expect(finishProfile).toBeDefined())
+  finishProfile?.(profile())
+})
+
 test('Play Poker resumes the current game directly, without a buy-in or lobby lookup', async () => {
   const fetch = setup(url => {
     if (url.pathname.endsWith('/current-seat/')) return respond({ table_id: blue.id })
@@ -366,7 +410,7 @@ test('Join & Play reserves the server buy-in and opens the game with one press',
     url.pathname.endsWith('/game/') ? respond(game) : respond(results()), '/lobby', {
       seat: init => respond(init?.method === 'POST' ? { ...seatStatus, seat: fundedSeat } : seatStatus),
     })
-  fireEvent.click(await screen.findByRole('button', { name: 'Join & Play at Blue Hour' }))
+  await clickJoinButton()
   expect(await screen.findByRole('heading', { name: blue.name })).toBeVisible()
   expect(seatPosts(fetch).map(([, init]) => init)).toEqual([
     expect.objectContaining({ body: '{}', headers: expect.objectContaining({ 'X-CSRFToken': 'test-csrf' }) }),
@@ -381,7 +425,7 @@ test('Join & Play opens an existing seat even when the table is full', async () 
   '/lobby?available_seats=false', {
     seat: () => respond({ ...seatStatus, seat: fundedSeat, player_count: blue.max_players }),
   })
-  fireEvent.click(await screen.findByRole('button', { name: 'Join & Play at Blue Hour' }))
+  await clickJoinButton()
   expect(await screen.findByRole('heading', { name: blue.name })).toBeVisible()
   expect(seatPosts(fetch)).toHaveLength(0)
 })
@@ -392,7 +436,7 @@ test.each(['This table is full.', 'You need at least 1,000 chips to join this ta
     const fetch = setup(undefined, '/lobby', {
       seat: init => init?.method === 'POST' ? respond({ detail }, 409) : respond(seatStatus),
     })
-    fireEvent.click(await screen.findByRole('button', { name: 'Join & Play at Blue Hour' }))
+    await clickJoinButton()
     expect(await screen.findByRole('alert')).toHaveTextContent(detail)
     expect(screen.getByRole('heading', { name: 'Lobby' })).toBeVisible()
     expect(seatPosts(fetch)).toHaveLength(1)
@@ -412,8 +456,7 @@ test('Join & Play waits for disclaimer acceptance and cancellation leaves the wa
   }, '/lobby', {
     seat: init => respond({ ...seatStatus, disclaimer_accepted: accepted, seat: init?.method === 'POST' ? fundedSeat : null }),
   })
-  const join = await screen.findByRole('button', { name: 'Join & Play at Blue Hour' })
-  fireEvent.click(join)
+  await clickJoinButton()
   const dialog = await screen.findByRole('dialog', { name: 'Before you take a seat' })
   expect(within(dialog).getByRole('button', { name: 'I accept' })).toBeDisabled()
   fireEvent.click(within(dialog).getByRole('button', { name: 'Not now' }))
@@ -421,7 +464,7 @@ test('Join & Play waits for disclaimer acceptance and cancellation leaves the wa
   expect(seatPosts(fetch)).toHaveLength(0)
   expect(accepted).toBe(false)
 
-  fireEvent.click(join)
+  await clickJoinButton()
   fireEvent.click(await screen.findByRole('checkbox'))
   fireEvent.click(screen.getByRole('button', { name: 'I accept' }))
   expect(await screen.findByRole('heading', { name: blue.name })).toBeVisible()
@@ -443,7 +486,7 @@ test('a disclaimer denial on the seat POST reopens the required confirmation', a
       ? respond({ code: 'disclaimer_required' }, 403)
       : respond(seatStatus),
   })
-  fireEvent.click(await screen.findByRole('button', { name: 'Join & Play at Blue Hour' }))
+  await clickJoinButton()
   expect(await screen.findByRole('dialog', { name: 'Before you take a seat' })).toBeVisible()
   expect(seatPosts(fetch)).toHaveLength(1)
   expect(fetch.mock.calls.some(([path]) => path === '/api/tables/12/game/')).toBe(false)

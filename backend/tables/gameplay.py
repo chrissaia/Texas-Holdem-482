@@ -8,6 +8,7 @@ from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.db.models import F, Q, Sum
+from django.http import Http404
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework.exceptions import PermissionDenied
@@ -685,7 +686,16 @@ def get_game_state(table_id, viewer_id, *, include_cash_out=False,
     user = get_user_model().objects.filter(pk=viewer_id, is_active=True).first()
     if user is None or user.is_bot or getattr(user, "is_guest", False):
         raise PermissionDenied("Sign in with an active registered account to play.")
-    require_table_access(table, user)
+    try:
+        require_table_access(table, user)
+    except Http404:
+        # A revoked private invitation must not expose the game. A former player
+        # can still recover their own receipt after the seat has been released.
+        if include_cash_out and not TableSeat.objects.filter(table=table, user=user).exists():
+            completed = latest_cash_out(table, viewer_id)
+            if completed is not None:
+                return completed
+        raise
     return _game_payload(
         table, viewer_id, include_cash_out=include_cash_out,
         include_action_feed=include_action_feed, after_action_id=after_action_id,

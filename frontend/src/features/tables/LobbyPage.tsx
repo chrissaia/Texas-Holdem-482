@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import { ApiError } from '../../api/client'
 import { AdRewards } from '../profile/AdRewards'
+import { useProfile } from '../profile/context'
 import { listTables } from './api'
 import { LobbyTableList } from './LobbyTableList'
 import { PrivateTablesPage } from './PrivateTablesPage'
-import type { TableList } from './types'
+import type { CashOutResult, TableList } from './types'
 import { useTableJoin } from './useTableJoin'
 import { SEAT_OPTIONS } from './validation'
 import './lobby.css'
@@ -15,7 +16,7 @@ const advancedFilters = ['min_buy_in', 'max_buy_in', 'big_blind', 'max_players']
 
 export function LobbyPage({ view = 'public', accountId }: {
   view?: 'public' | 'mine'
-  accountId?: number
+  accountId?: number | null
 } = {}) {
   const [params] = useSearchParams()
   const tabSearch = params.toString()
@@ -40,7 +41,9 @@ export function LobbyPage({ view = 'public', accountId }: {
   )
 }
 
-function PublicGames({ accountId }: { accountId?: number }) {
+function PublicGames({ accountId }: { accountId?: number | null }) {
+  const { profile } = useProfile()
+  const cashOut = (useLocation().state as { cashOut?: CashOutResult } | null)?.cashOut
   const [params, setParams] = useSearchParams()
   const [attempt, setAttempt] = useState(0)
   const joining = useTableJoin()
@@ -89,7 +92,15 @@ function PublicGames({ accountId }: { accountId?: number }) {
 
   return (
     <>
-      <AdRewards key={accountId} placement="lobby" />
+      <AdRewards key={accountId ?? undefined} placement="lobby" />
+      {cashOut && accountId === cashOut.viewer_id && (
+        <p className="notice success-notice" role="status">
+          <strong>{cashOut.cash_out.is_practice
+            ? 'Left practice table. Practice chips were discarded.'
+            : `Cashed out ${format(cashOut.cash_out.chips)} chips.`}</strong>
+          {' '}Wallet balance: {format(profile?.chip_balance ?? cashOut.chip_balance)} chips.
+        </p>
+      )}
       <section className="panel lobby-controls" aria-label="Browse public games">
         <div className="lobby-search-controls">
           <form className="form-field" onSubmit={event => {

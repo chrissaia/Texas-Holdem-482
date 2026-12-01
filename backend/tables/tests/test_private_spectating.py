@@ -66,6 +66,13 @@ def test_private_creation_is_hidden_and_idempotent_invite_grants_join(private_ta
     assert invited.get(url("detail", private_table)).status_code == 404
     assert invited.get(url("watch", private_table)).status_code == 404
     assert invited.get(reverse("tables:private")).data["results"] == []
+    receipt = invited.get(url("game", private_table))
+    assert receipt.status_code == 200
+    assert receipt.data["cash_out"] == {
+        "seat_id": joined.data["seat"]["id"], "chips": 100, "is_practice": False,
+    }
+    assert receipt.data["chip_balance"] == 1000
+    assert "game" not in receipt.data and "table" not in receipt.data
 
 
 def test_private_access_and_host_actions_are_denied_to_others(private_table, registered_client, friend, guest_client):

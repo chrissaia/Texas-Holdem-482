@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { ApiError } from '../../api/client'
-import { gameUpdatesUrl, getGame, submitGameAction, resumeGamePlay } from './api'
+import { changeSeat, gameUpdatesUrl, getGame, submitGameAction, resumeGamePlay } from './api'
 import { GameHints } from './GameHints'
 import { actionLabel, chips, STREET_NAMES, useGameActions } from './gameActions'
 import { readHintsPreference, saveHintsPreference } from './hintsPreference'
 import type { ActivePokerGame, GameActionEvent, GamePlayer, GameState } from './types'
+import { useCashOut } from './useCashOut'
 import './game.css'
 
 const SUITS: Record<string, { symbol: string; name: string; red: boolean }> = {
@@ -358,8 +359,10 @@ function GameControls({ state, onAction, pending, secondsLeft, showHints }: {
 
 export function GamePage() {
   const { id = '' } = useParams()
+  const finishCashOut = useCashOut()
   const [state, setState] = useState<GameState | null>(null)
   const [error, setError] = useState('')
+  const [leaveError, setLeaveError] = useState('')
   const [pending, setPending] = useState(false)
   const [requestAttempt, setRequestAttempt] = useState(0)
   const [loadedAttempt, setLoadedAttempt] = useState(-1)
@@ -385,6 +388,10 @@ export function GamePage() {
     getGame(id, cursor.current)
       .then(value => {
         if (active) {
+          if ('cash_out' in value) {
+            finishCashOut(value)
+            return
+          }
           setState(value)
           setError('')
           if (value.action_feed) {
@@ -401,7 +408,9 @@ export function GamePage() {
       })
       .catch(reason => {
         if (active) {
-          if (reason instanceof ApiError && reason.status < 500) setState(null)
+          if (reason instanceof ApiError && reason.status < 500) {
+            setState(current => current?.viewer_seat.leave_after_hand ? current : null)
+          }
           setError(reason instanceof Error ? reason.message : 'The poker table could not be loaded.')
         }
       })
@@ -412,7 +421,7 @@ export function GamePage() {
         else setRequestAttempt(latestAttempt.current)
       })
     return () => { active = false }
-  }, [id, requestAttempt, cursor, addPage, requestRefresh])
+  }, [id, requestAttempt, cursor, addPage, requestRefresh, finishCashOut])
 
   useEffect(() => {
     if (!hasGameAccess || typeof WebSocket === 'undefined') return
@@ -451,6 +460,13 @@ export function GamePage() {
     }
   }, [id, hasGameAccess, requestRefresh])
 
+  const leavingAfterHand = state?.viewer_seat.leave_after_hand
+  useEffect(() => {
+    if (!leavingAfterHand || liveConnected) return
+    const timer = window.setInterval(requestRefresh, 3000)
+    return () => window.clearInterval(timer)
+  }, [leavingAfterHand, liveConnected, requestRefresh])
+
   const deadline = state?.game?.turn_deadline
   useEffect(() => {
     if (!deadline) return
@@ -488,6 +504,10 @@ export function GamePage() {
       const game = state.game
       const turn = game?.turn_started_at ? { hand_id: game.id, turn_started_at: game.turn_started_at } : undefined
       const value = await submitGameAction(id, action, state.csrf_token, raiseTo, turn)
+      if ('cash_out' in value) {
+        finishCashOut(value)
+        return
+      }
       setState(value)
       if (cursor.current !== null) requestRefresh()
       if (value.game?.turn_deadline) {
@@ -510,10 +530,42 @@ export function GamePage() {
     setError('')
     try {
       const value = await resumeGamePlay(id, state.csrf_token)
-      setState(value)
-      if (cursor.current !== null) requestRefresh()
+      if ('cash_out' in value) finishCashOut(value)
+      else {
+        setState(value)
+        if (cursor.current !== null) requestRefresh()
+      }
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Could not resume play.')
+    } finally {
+      setPending(false)
+    }
+  }
+
+  const leave = async () => {
+    if (!state || pending) return
+    const { id: seatId, can_leave: canLeave } = state.viewer_seat
+    setPending(true)
+    setLeaveError('')
+    try {
+      const value = await changeSeat(state.table.id, 'DELETE', state.csrf_token, {
+        seat_id: seatId, after_hand: !canLeave,
+      })
+      if (value.cash_out) {
+        finishCashOut({
+          cash_out: value.cash_out, chip_balance: value.chip_balance, viewer_id: value.viewer_id,
+        })
+      } else {
+        if (value.leave_after_hand) {
+          setState(current => current && {
+            ...current, viewer_seat: { ...current.viewer_seat, leave_after_hand: true },
+          })
+        }
+        requestRefresh()
+      }
+    } catch (reason) {
+      setLeaveError(reason instanceof Error ? reason.message : 'We could not leave the table.')
+      requestRefresh()
     } finally {
       setPending(false)
     }
@@ -558,6 +610,26 @@ export function GamePage() {
               </span>
             </div>
           </header>
+          <section className="panel game-leave" aria-label="Leave the table">
+            <div>
+              <strong>Table stack · {state.viewer_seat.stack.toLocaleString('en-US')} chips</strong>
+              <p className="muted">
+                {state.table.bot_count > 0
+                  ? 'Practice chips are discarded when you leave.'
+                  : 'Your remaining table chips return to your wallet when you leave.'}
+              </p>
+              {leavingAfterHand && (
+                <p role="status">{state.viewer_seat.can_leave
+                  ? 'Your chips are still at the table. Select Leave Table to cash out now.'
+                  : 'You’ll leave when this hand ends. Play your hand as usual.'}</p>
+              )}
+              {leaveError && <p role="alert" className="field-error">{leaveError}</p>}
+            </div>
+            <button type="button" className="button" disabled={pending || (!!leavingAfterHand && !state.viewer_seat.can_leave)}
+              onClick={() => void leave()}>
+              {state.viewer_seat.can_leave ? 'Leave Table' : leavingAfterHand ? 'Leaving After Hand' : 'Leave After Hand'}
+            </button>
+          </section>
           {error && <p className="notice error-notice" role="alert">{error}</p>}
           {viewerSittingOut && <section className="panel" aria-label="Your seat status">
             <p role="status">You missed a turn and are sitting out. Your chips are still at this table.</p>

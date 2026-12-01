@@ -10,6 +10,7 @@ from django.utils import timezone
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.test import APIClient
 
+from profiles.rewards import MAX_BALANCE
 from progression.models import Event
 from tables.gameplay import GameConflict, _next_dealer, _pay_pots, _progress, apply_game_action, get_game_state, process_expired_table
 from tables.models import HandParticipant, PokerAction, PokerHand, PokerTable, TableSeat
@@ -272,6 +273,104 @@ def test_seat_status_allows_waiting_and_folded_players_to_cash_out():
 
     assert folded_status.data["can_leave"] is True
     assert waiting_status.data["can_leave"] is True
+    wallet = folded_status.data["chip_balance"]
+    client.force_login(get_user_model().objects.get(pk=folded_actor_id))
+    folded_seat = folded_status.data["seat"]
+    pot = PokerHand.objects.get(pk=next_hand.pk).pot
+    left = client.delete(
+        reverse("tables:seat", args=[table.pk]), {"seat_id": folded_seat["id"]}, format="json",
+    )
+    assert left.status_code == 200
+    assert left.data["cash_out"]["chips"] == folded_seat["stack"]
+    assert left.data["chip_balance"] == wallet + folded_seat["stack"]
+    next_hand.refresh_from_db()
+    assert next_hand.status == PokerHand.Status.ACTIVE and next_hand.pot == pot
+
+
+def queue_cash_out(table, player):
+    client = APIClient()
+    client.force_login(player)
+    seat_id = TableSeat.objects.get(table=table, user=player).pk
+    path = reverse("tables:seat", args=[table.pk])
+    body = {"seat_id": seat_id, "after_hand": True}
+    for _ in range(2):
+        result = client.delete(path, body, format="json")
+        assert result.status_code == 200
+        assert result.data["leave_after_hand"] is True
+        assert result.data["cash_out"] is None
+    return client, seat_id
+
+
+def test_queued_cash_out_waits_for_showdown_and_credits_winner_and_loser():
+    table, users, hand = start_heads_up(buy_in=1000)
+    players = list(hand.participants.all())
+    players[0].hole_cards = ["As", "Ad"]
+    players[1].hole_cards = ["Ks", "Kd"]
+    for participant in players:
+        participant.save(update_fields=["hole_cards"])
+    hand.deck = ["2s", "2h", "3d", "7c", "8h", "4s", "6h", "9c"]
+    hand.save(update_fields=["deck"])
+    clients_and_seats = {user.pk: queue_cash_out(table, user) for user in users}
+    unchanged = PokerHand.objects.get(pk=hand.pk)
+    assert (unchanged.turn_user_id, unchanged.pot) == (hand.turn_user_id, hand.pot)
+    for client, _ in clients_and_seats.values():
+        assert client.get(reverse("profiles:profile")).data["chip_balance"] == 0
+    apply_game_action(table.pk, hand.turn_user_id, "raise", raise_to=400)
+    hand.refresh_from_db()
+    apply_game_action(table.pk, hand.turn_user_id, "call")
+    for _ in range(6):
+        hand.refresh_from_db()
+        client, _ = clients_and_seats[hand.turn_user_id]
+        action = client.post(reverse("tables:game-action", args=[table.pk]), {"action": "check"}, format="json")
+        assert action.status_code == 200
+    assert "cash_out" in action.data
+    assert not TableSeat.objects.filter(table=table).exists()
+    assert PokerHand.objects.filter(table=table).count() == 1
+    hand.refresh_from_db()
+    assert hand.status == PokerHand.Status.COMPLETE
+
+    for participant, amount in zip(players, [1400, 600], strict=True):
+        client, seat_id = clients_and_seats[participant.user_id]
+        refreshed = client.get(reverse("tables:game", args=[table.pk]))
+        assert refreshed.data["cash_out"] == {"seat_id": seat_id, "chips": amount, "is_practice": False}
+        assert "game" not in refreshed.data
+        assert client.get(reverse("profiles:profile")).data["chip_balance"] == amount
+
+
+def test_queued_fold_can_settle_and_other_players_get_the_next_hand():
+    table, users, hand = start_heads_up(buy_in=1000, max_players=4)
+    late = get_user_model().objects.create_user(
+        username="cash-out-late", chip_balance=1000, disclaimer_accepted_at=timezone.now(),
+    )
+    join_table(table.pk, late.pk)
+    actor = next(user for user in users if user.pk == hand.turn_user_id)
+    client, seat_id = queue_cash_out(table, actor)
+    result = client.post(reverse("tables:game-action", args=[table.pk]), {"action": "fold"}, format="json")
+    assert result.status_code == 200 and result.data["cash_out"]["chips"] == 950
+    assert result.data["cash_out"]["seat_id"] == seat_id
+    next_hand = PokerHand.objects.get(table=table, status=PokerHand.Status.ACTIVE)
+    assert set(next_hand.participants.values_list("user_id", flat=True)) == {
+        late.pk, *(user.pk for user in users if user.pk != actor.pk),
+    }
+
+
+def test_queued_cash_out_at_wallet_limit_keeps_stack_and_skips_redeal():
+    table, users, hand = start_heads_up()
+    winner = next(user for user in users if user.pk != hand.turn_user_id)
+    client, seat_id = queue_cash_out(table, winner)
+    get_user_model().objects.filter(pk=winner.pk).update(chip_balance=MAX_BALANCE)
+    apply_game_action(table.pk, hand.turn_user_id, "fold")
+
+    assert not PokerHand.objects.filter(table=table, status=PokerHand.Status.ACTIVE).exists()
+    assert TableSeat.objects.get(pk=seat_id).stack == 105
+    active = client.get(reverse("tables:game", args=[table.pk])).data["viewer_seat"]
+    assert active["can_leave"] and active["leave_after_hand"]
+    assert client.get(reverse("profiles:profile")).data["chip_balance"] == MAX_BALANCE
+    get_user_model().objects.filter(pk=winner.pk).update(chip_balance=900)
+    retried = client.delete(reverse("tables:seat", args=[table.pk]), {"seat_id": seat_id}, format="json")
+    assert retried.status_code == 200
+    assert retried.data["cash_out"]["chips"] == 105
+    assert retried.data["chip_balance"] == 1005
 
 
 def test_dealer_button_advances_after_previous_dealer_leaves():

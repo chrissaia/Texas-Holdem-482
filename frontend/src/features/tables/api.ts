@@ -5,6 +5,8 @@
 import { request } from '../../api/client'
 import type {
   CreationContext,
+  CashOutReceipt,
+  CashOutResult,
   GameState,
   PokerTable,
   TableInput,
@@ -34,9 +36,12 @@ export type SeatStatus = {
   table_status: PokerTable['status']
   player_count: number
   chip_balance: number
+  viewer_id: number
   disclaimer_accepted: boolean
   seat: { id: number; buy_in: number; stack: number } | null
   can_leave: boolean
+  leave_after_hand: boolean
+  cash_out: CashOutReceipt | null
   other_table_id: number | null
   csrf_token: string
 }
@@ -44,15 +49,18 @@ export type SeatStatus = {
 export const getCurrentSeat = () =>
   request<{ table_id: number | null }>('/api/tables/current-seat/')
 export const getSeat = (id: number) => request<SeatStatus>(`/api/tables/${id}/seat/`)
-export const changeSeat = (id: number, method: 'POST' | 'DELETE', token: string) =>
+export const changeSeat = (
+  id: number, method: 'POST' | 'DELETE', token: string,
+  leave?: { seat_id: number; after_hand?: boolean },
+) =>
   request<SeatStatus>(`/api/tables/${id}/seat/`, {
     method,
     headers: { 'Content-Type': 'application/json', 'X-CSRFToken': token },
-    body: JSON.stringify({}),
+    body: JSON.stringify(leave ?? {}),
   })
 
 export const getGame = (id: string, afterActionId: number | null = null) =>
-  request<GameState>(`/api/tables/${id}/game/${afterActionId === null ? '' : `?after_action_id=${afterActionId}`}`)
+  request<GameState | CashOutResult>(`/api/tables/${id}/game/${afterActionId === null ? '' : `?after_action_id=${afterActionId}`}`)
 
 export const gameUpdatesUrl = (id: string) => {
   const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
@@ -66,7 +74,7 @@ export const submitGameAction = (
   raiseTo?: number,
   turn?: { hand_id: number; turn_started_at: string },
 ) =>
-  request<GameState>(`/api/tables/${id}/game/action/`, {
+  request<GameState | CashOutResult>(`/api/tables/${id}/game/action/`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'X-CSRFToken': token },
     body: JSON.stringify({
@@ -77,7 +85,7 @@ export const submitGameAction = (
   })
 
 export const resumeGamePlay = (id: string, token: string) =>
-  request<GameState>(`/api/tables/${id}/game/resume/`, {
+  request<GameState | CashOutResult>(`/api/tables/${id}/game/resume/`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'X-CSRFToken': token },
     body: JSON.stringify({}),

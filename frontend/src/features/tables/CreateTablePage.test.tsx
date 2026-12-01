@@ -50,6 +50,7 @@ function setup(overrides: {
   const saved = overrides.saved ?? table
   const game: GameState = {
     table: saved, viewer_id: host.id, game: null, last_hand: null, seated_players: [],
+    viewer_seat: { id: 1, stack: saved.buy_in, can_leave: true, leave_after_hand: false },
     csrf_token: 'seat-token',
   }
   const fetch = vi.fn(async (path: string, init?: RequestInit) => {

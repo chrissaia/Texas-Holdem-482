@@ -214,7 +214,8 @@ and account fields are unchanged. The only new schema is chips.0001_initial.
 `GET/POST/DELETE /api/tables/<id>/seat/` requires an active registered session.
 GET returns only the viewer's seat, whether they may leave, wallet, table
 occupancy, other_table_id (if already seated elsewhere), and CSRF token.
-POST/DELETE require CSRF plus `{}`.
+POST requires CSRF plus `{}`. DELETE requires CSRF and accepts `{}` or
+`{seat_id, after_hand?}`. A seat ID makes retries specific to that funded seat.
 The seat response also includes `disclaimer_accepted`. New seats require saved
 play-money and age disclaimer acceptance via CSRF-protected
 `POST /api/auth/disclaimer/` with `{}`. An unaccepted join returns 403 with
@@ -226,9 +227,14 @@ lobby. Join & Play checks the seat before posting the existing buy-in request.
 Join rechecks current wallet >= max(buy_in, minimum_balance), non-closed status,
 and capacity under table-then-user row locks. It debits buy-in into TableSeat.stack;
 OneToOne user prevents two active seats. Identical joins/leaves are repeat-safe.
-Leave returns the reserved stack and deletes the seat atomically. During an active
-hand, a player who has not folded cannot leave; a folded player or a player waiting
-for the next hand may cash out. Only table-reserved chips return to the wallet.
+Leave returns the current stack and deletes the seat atomically. The response
+includes `cash_out: {seat_id, chips, is_practice}` when a seat is released.
+During an active hand, a player who has not folded can request `after_hand: true`.
+The saved request leaves turn order and pot eligibility intact. It pays out after
+the current hand settles and before the next deal. Pending seats are excluded
+from subsequent deals, including if a wallet guard requires a retry.
+Game REST responses can return the player's own receipt and wallet balance
+after the requested seat is released. Game WebSocket access still requires a seat.
 Money bounds and failed writes retain all funds. Occupancy/activity update in the
 same transaction; S23 checks seat existence as well as its occupancy counter.
 TableSeat and referenced accounts/tables are protected from accidental deletion.

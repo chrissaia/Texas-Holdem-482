@@ -24,6 +24,16 @@
   margin: 0;
   font-size: 13px;
 }
+.game-leave {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.game-leave p {
+  margin: 4px 0 0;
+}
 .game-header .badge {
   display: inline-block;
   margin-top: 6px;
