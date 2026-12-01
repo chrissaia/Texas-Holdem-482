@@ -181,6 +181,14 @@ and account fields are unchanged. The only new schema is chips.0001_initial.
 GET returns only the viewer's seat, whether they may leave, wallet, table
 occupancy, other_table_id (if already seated elsewhere), and CSRF token.
 POST/DELETE require CSRF plus `{}`.
+The seat response also includes `disclaimer_accepted`. New seats require saved
+play-money and age disclaimer acceptance via CSRF-protected
+`POST /api/auth/disclaimer/` with `{}`. An unaccepted join returns 403 with
+`code: "disclaimer_required"`. Existing seats can be opened or released.
+Registered `GET /api/tables/current-seat/` returns `{table_id: number | null}`
+for the requesting player only, respecting private table access. The response
+is non-cacheable. Play Poker uses this endpoint to resume play or open the
+lobby. Join & Play checks the seat before posting the existing buy-in request.
 Join rechecks current wallet >= max(buy_in, minimum_balance), non-closed status,
 and capacity under table-then-user row locks. It debits buy-in into TableSeat.stack;
 OneToOne user prevents two active seats. Identical joins/leaves are repeat-safe.

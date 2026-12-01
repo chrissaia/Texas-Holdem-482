@@ -21,7 +21,9 @@ pytestmark = pytest.mark.django_db
 def start_heads_up(buy_in=100, max_players=2):
     User = get_user_model()
     users = [
-        User.objects.create_user(username=f"game-player-{i}", chip_balance=1_000)
+        User.objects.create_user(
+            username=f"game-player-{i}", chip_balance=1_000, disclaimer_accepted_at=timezone.now()
+        )
         for i in range(2)
     ]
     table = PokerTable.objects.create(
@@ -170,7 +172,9 @@ def test_player_who_already_acted_cannot_raise_again_without_reopened_betting():
 
 def test_late_joiner_waits_until_the_next_hand():
     table, users, hand = start_heads_up(max_players=4)
-    late_user = get_user_model().objects.create_user(username="late-game-player", chip_balance=1_000)
+    late_user = get_user_model().objects.create_user(
+        username="late-game-player", chip_balance=1_000, disclaimer_accepted_at=timezone.now()
+    )
     join_table(table.pk, late_user.pk)
 
     active = PokerHand.objects.get(pk=hand.pk)
@@ -186,11 +190,15 @@ def test_late_joiner_waits_until_the_next_hand():
 
 def test_seat_status_allows_waiting_and_folded_players_to_cash_out():
     table, users, hand = start_heads_up(max_players=4)
-    late_user = get_user_model().objects.create_user(username="waiting-game-player", chip_balance=1_000)
+    late_user = get_user_model().objects.create_user(
+        username="waiting-game-player", chip_balance=1_000, disclaimer_accepted_at=timezone.now()
+    )
     join_table(table.pk, late_user.pk)
     apply_game_action(table.pk, hand.turn_user_id, "fold")
     next_hand = PokerHand.objects.get(table=table, status=PokerHand.Status.ACTIVE)
-    waiting_user = get_user_model().objects.create_user(username="next-game-player", chip_balance=1_000)
+    waiting_user = get_user_model().objects.create_user(
+        username="next-game-player", chip_balance=1_000, disclaimer_accepted_at=timezone.now()
+    )
     join_table(table.pk, waiting_user.pk)
     folded_actor_id = next_hand.turn_user_id
     apply_game_action(table.pk, folded_actor_id, "fold")
@@ -345,7 +353,9 @@ def test_resume_only_changes_the_requesting_seat():
 
 def test_worker_checks_for_free_and_excludes_afk_seat_from_next_hand():
     table, users, hand = start_heads_up(max_players=4)
-    third = get_user_model().objects.create_user(username="ready-third", chip_balance=1000)
+    third = get_user_model().objects.create_user(
+        username="ready-third", chip_balance=1000, disclaimer_accepted_at=timezone.now()
+    )
     join_table(table.pk, third.pk)
     apply_game_action(table.pk, hand.turn_user_id, "call")
     hand.refresh_from_db()

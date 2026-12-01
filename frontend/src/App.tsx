@@ -34,6 +34,8 @@ import { RulesPage } from "./features/rules/RulesPage";
 import { PrivateTablesPage } from "./features/tables/PrivateTablesPage";
 import { SpectatorPage } from "./features/tables/SpectatorPage";
 import { GamePage } from "./features/tables/GamePage";
+import { PlayPokerPage } from "./features/tables/PlayPokerPage";
+import { DisclaimerPage } from "./features/disclaimer/DisclaimerPage";
 import "./App.css";
 
 /** Render the app routes interface and its current state. */
@@ -112,6 +114,16 @@ export function AppRoutes() {
             <Route path="/rewards" element={<RewardsPage />} />
             <Route path="/settings" element={<SettingsPage />} />
             <Route path="/lobby" element={<LobbyPage />} />
+            <Route path="/play" element={
+              loading ? <p role="status">Checking your account…</p> :
+                error ? <section className="panel">
+                  <p role="alert">{error}</p>
+                  <button className="button" type="button" onClick={refresh}>Try again</button>
+                  <Link className="button" to="/lobby">Browse tables</Link>
+                </section> :
+                <PlayPokerPage key={context?.host?.id ?? "anonymous"} registered={!!context?.host} />
+            } />
+            <Route path="/disclaimer" element={<DisclaimerPage />} />
             <Route path="/friends" element={<FriendsPage />} />
             <Route path="/tutorial" element={<RulesPage />} />
             <Route path="/rules" element={<Navigate to="/tutorial" replace />} />

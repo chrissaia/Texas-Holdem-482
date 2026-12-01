@@ -51,6 +51,7 @@ export function AppLayout({
   children: ReactNode;
 }) {
   const { pathname } = useLocation();
+  const playing = /^\/tables\/\d+\/play\/?$/.test(pathname);
   const { profile } = useProfile();
   const account = profile || summary;
   const initials = host?.username.slice(0, 2).toUpperCase() || "-";
@@ -74,6 +75,7 @@ export function AppLayout({
           </Link>
           {navigation.map(/* Convert this item into the value or UI element expected by the collection. */ ([label, icon]) => {
             const routes: Record<string, string> = {
+              "Play Poker": "/play",
               Lobby: "/lobby",
               Friends: "/friends",
               Settings: "/settings",
@@ -86,7 +88,8 @@ export function AppLayout({
             const route = routes[label];
             const active =
               pathname === route ||
-              (label === "Lobby" && pathname.startsWith("/tables"));
+              (label === "Play Poker" && playing) ||
+              (label === "Lobby" && pathname.startsWith("/tables") && !playing);
             return route ? (
               <Link
                 key={label}
@@ -111,7 +114,7 @@ export function AppLayout({
           })}
         </nav>
         <div className="sidebar-note">
-          <span className="eyebrow">PLAY MONEY ONLY</span>
+          <Link className="eyebrow" to="/disclaimer">PLAY MONEY ONLY</Link>
           <p>All stakes use virtual chips.</p>
         </div>
         <div className="account-summary">
@@ -149,6 +152,7 @@ export function AppLayout({
             <span className="shortcut">⌘ K</span>
           </div>
           <div className="account-controls">
+            <Link className="mobile-lobby-link" to="/play">Play</Link>
             <Link className="mobile-lobby-link" to="/lobby">
               Lobby
             </Link>

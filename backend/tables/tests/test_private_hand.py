@@ -1,5 +1,6 @@
 import pytest
 from django.contrib.auth import get_user_model
+from django.utils import timezone
 
 from tables.gameplay import get_game_state
 from tables.models import HandParticipant, PokerHand, PokerTable
@@ -12,7 +13,10 @@ pytestmark = pytest.mark.django_db
 def test_best_hand_is_evaluated_for_viewer_without_revealing_opponents():
     User = get_user_model()
     users = [
-        User.objects.create_user(username=f"private-hand-player-{index}", chip_balance=1_000)
+        User.objects.create_user(
+            username=f"private-hand-player-{index}", chip_balance=1_000,
+            disclaimer_accepted_at=timezone.now(),
+        )
         for index in range(2)
     ]
     table = PokerTable.objects.create(

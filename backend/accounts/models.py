@@ -13,6 +13,7 @@ class User(AbstractUser):
     chip_balance = models.PositiveBigIntegerField(default=0, editable=False)
     starting_chips_granted_at = models.DateTimeField(null=True, blank=True, editable=False)
     daily_chips_claimed_at = models.DateTimeField(null=True, blank=True, editable=False)
+    disclaimer_accepted_at = models.DateTimeField(null=True, blank=True, editable=False)
 
     class Meta(AbstractUser.Meta):
         """Declare Django model or serializer metadata for the enclosing class."""

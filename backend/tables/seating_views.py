@@ -18,6 +18,19 @@ class CanJoinTable(CanHostTable):
 
 
 @never_cache
+@api_view(["GET"])
+@permission_classes([CanJoinTable])
+def current_seat(request):
+    """Find the viewer's own visible seat without requiring a table ID."""
+    table_id = (
+        TableSeat.objects.filter(user=request.user, table__in=visible_tables(request.user))
+        .values_list("table_id", flat=True)
+        .first()
+    )
+    return Response({"table_id": table_id})
+
+
+@never_cache
 @ensure_csrf_cookie
 @api_view(["GET", "POST", "DELETE"])
 @permission_classes([CanJoinTable])

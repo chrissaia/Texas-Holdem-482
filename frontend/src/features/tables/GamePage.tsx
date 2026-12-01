@@ -291,9 +291,12 @@ export function GamePage() {
         if (active) setLiveConnected(true)
       }
       socket.onmessage = () => { if (active) setAttempt(value => value + 1) }
-      socket.onclose = () => {
+      socket.onclose = event => {
         if (!active) return
         setLiveConnected(false)
+        if (event.code === 4403) {
+          setAttempt(value => value + 1)
+        }
         reconnectTimer = window.setTimeout(connect, reconnectDelay)
         reconnectDelay = Math.min(reconnectDelay * 2, 15000)
       }
@@ -301,9 +304,12 @@ export function GamePage() {
     }
 
     connect()
+    const refreshOnFocus = () => setAttempt(value => value + 1)
+    window.addEventListener('focus', refreshOnFocus)
     return () => {
       active = false
       window.clearTimeout(reconnectTimer)
+      window.removeEventListener('focus', refreshOnFocus)
       socket.close()
     }
   }, [id, hasGameAccess])
@@ -386,7 +392,7 @@ export function GamePage() {
           <p>{error}</p>
           <p>
             You need to sign in with a registered account and have a seat at this table.
-            Return to table details and select Join table before opening the game.
+            Return to table details and select Join &amp; Play.
           </p>
           <div className="game-error-links">
             <Link className="button primary" to="/login">Sign in</Link>

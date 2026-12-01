@@ -1,42 +1,65 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { MemoryRouter } from 'react-router-dom'
+import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, expect, test, vi } from 'vitest'
 import { ProfileContext } from '../profile/context'
 import { SeatPanel } from './SeatPanel'
 import type { PokerTable } from './types'
 
 const table: PokerTable = { id: 1, name: 'Test table', host: { id: 1, username: 'host' }, is_public: true, max_players: 2, buy_in: 100, minimum_balance: 200, small_blind: 5, big_blind: 10, player_count: 0, status: 'waiting', created_at: '', last_activity_at: '' }
-const status = { table_id: 1, player_count: 0, chip_balance: 1000, seat: null, can_leave: true, other_table_id: null, csrf_token: 'server-token' }
+const status = { table_id: 1, table_status: 'waiting', player_count: 0, chip_balance: 1000, seat: null, can_leave: true, other_table_id: null, disclaimer_accepted: true, csrf_token: 'server-token' }
+const funded = { ...status, player_count: 1, chip_balance: 900, seat: { id: 1, buy_in: 100, stack: 100 } }
 const response = (body: unknown, code = 200) => new Response(JSON.stringify(body), { status: code })
 const refresh = vi.fn()
-const occupancy = vi.fn()
+const sync = vi.fn()
 function page(registered = true, currentTable = table, loading = false) {
-  return <MemoryRouter><ProfileContext.Provider value={{ registered, loading, error: '', profile: null, token: '', refresh, update: vi.fn() }}><SeatPanel table={currentTable} onOccupancy={occupancy} /></ProfileContext.Provider></MemoryRouter>
+  return (
+    <MemoryRouter>
+      <ProfileContext.Provider value={{ registered, loading, error: '', profile: null, token: '', refresh, update: vi.fn() }}>
+        <Routes>
+          <Route path="/" element={<SeatPanel table={currentTable} onSync={sync} />} />
+          <Route path="/tables/1/play" element={<h1>Game screen</h1>} />
+        </Routes>
+      </ProfileContext.Provider>
+    </MemoryRouter>
+  )
 }
 afterEach(() => { vi.unstubAllGlobals(); vi.clearAllMocks() })
 
-test('joins and leaves using only server buy-in, CSRF and fresh balances', async () => {
-  const fetch = vi.fn().mockResolvedValueOnce(response(status))
-    .mockResolvedValueOnce(response({ ...status, player_count: 1, chip_balance: 900, seat: { id: 1, buy_in: 100, stack: 100 } }))
-    .mockResolvedValueOnce(response(status))
+test('joins from details using the server buy-in and opens play directly', async () => {
+  const fetch = vi.fn((_path: string, init?: RequestInit) =>
+    Promise.resolve(response(init?.method === 'POST' ? funded : status)),
+  )
   vi.stubGlobal('fetch', fetch)
   render(page())
-  fireEvent.click(await screen.findByRole('button', { name: /Join table/ }))
-  expect(await screen.findByText(/You have a seat/)).toBeInTheDocument()
-  expect(screen.getByRole('link', { name: 'Open poker table' })).toHaveAttribute('href', '/tables/1/play')
-  expect(fetch.mock.calls[1][1]).toMatchObject({ method: 'POST', body: '{}', headers: { 'X-CSRFToken': 'server-token' } })
-  expect(occupancy).toHaveBeenCalledWith(1)
+  fireEvent.click(await screen.findByRole('button', { name: /Join & Play/ }))
+  expect(await screen.findByRole('heading', { name: 'Game screen' })).toBeInTheDocument()
+  expect(fetch.mock.calls.filter(([, init]) => init?.method === 'POST').map(([, init]) => init)).toEqual([
+    expect.objectContaining({ body: '{}', headers: expect.objectContaining({ 'X-CSRFToken': 'server-token' }) }),
+  ])
+  expect(refresh).toHaveBeenCalledTimes(1)
+})
+
+test('leaving from details keeps the displayed seat and wallet in sync', async () => {
+  let current = funded as typeof funded | typeof status
+  const fetch = vi.fn((_path: string, init?: RequestInit) => {
+    if (init?.method === 'DELETE') current = status
+    return Promise.resolve(response(current))
+  })
+  vi.stubGlobal('fetch', fetch)
+  render(page())
+  expect(await screen.findByRole('link', { name: 'Open poker table' })).toHaveAttribute('href', '/tables/1/play')
   fireEvent.click(screen.getByRole('button', { name: /Leave table/ }))
-  await screen.findByRole('button', { name: /Join table/ })
-  expect(fetch.mock.calls[2][1].method).toBe('DELETE')
-  expect(refresh).toHaveBeenCalledTimes(2)
+  await screen.findByRole('button', { name: /Join & Play/ })
+  expect(fetch.mock.calls[1][1]?.method).toBe('DELETE')
+  expect(sync).toHaveBeenLastCalledWith(status)
+  expect(refresh).toHaveBeenCalledTimes(1)
 })
 
 test('insufficient chips block joining and explain the threshold', async () => {
   const fetch = vi.fn().mockResolvedValue(response({ ...status, chip_balance: 199 }))
   vi.stubGlobal('fetch', fetch)
   render(page())
-  expect(await screen.findByRole('button', { name: /Join table/ })).toBeDisabled()
+  expect(await screen.findByRole('button', { name: /Join & Play/ })).toBeDisabled()
   expect(screen.getByText(/You need at least 200 chips/)).toBeInTheDocument()
   expect(fetch).toHaveBeenCalledTimes(1)
 })
@@ -44,19 +67,21 @@ test('insufficient chips block joining and explain the threshold', async () => {
 test('exact minimum balance allows requesting a seat', async () => {
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response({ ...status, chip_balance: 200 })))
   render(page())
-  expect(await screen.findByRole('button', { name: /Join table/ })).toBeEnabled()
+  expect(await screen.findByRole('button', { name: /Join & Play/ })).toBeEnabled()
   expect(screen.queryByRole('link', { name: 'Open poker table' })).not.toBeInTheDocument()
 })
 
-test('server rejection after a stale balance is visible and refresh recovers', async () => {
+test('server rejection after a stale balance is visible and the seat refreshes automatically', async () => {
+  const detail = 'You need at least 200 chips to join this table.'
   vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(response(status))
-    .mockResolvedValueOnce(response({ detail: 'You need at least 200 chips to join this table.' }, 409))
+    .mockResolvedValueOnce(response(status))
+    .mockResolvedValueOnce(response({ detail }, 409))
     .mockResolvedValueOnce(response({ ...status, chip_balance: 100 })))
   render(page())
-  fireEvent.click(await screen.findByRole('button', { name: /Join table/ }))
+  fireEvent.click(await screen.findByRole('button', { name: /Join & Play/ }))
   expect(await screen.findByRole('alert')).toHaveTextContent('at least 200')
-  fireEvent.click(screen.getByRole('button', { name: 'Refresh seat' }))
-  await waitFor(() => expect(screen.getByRole('button', { name: /Join table/ })).toBeDisabled())
+  await waitFor(() => expect(screen.getByRole('button', { name: /Join & Play/ })).toBeDisabled())
+  expect(screen.queryByRole('button', { name: 'Refresh seat' })).not.toBeInTheDocument()
   expect(refresh).not.toHaveBeenCalled()
 })
 
@@ -78,41 +103,51 @@ test('failed status request can be retried', async () => {
   vi.stubGlobal('fetch', vi.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(response(status)))
   render(page())
   await screen.findByRole('alert')
-  fireEvent.click(screen.getByRole('button', { name: 'Refresh seat' }))
-  expect(await screen.findByRole('button', { name: /Join table/ })).toBeEnabled()
+  fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+  expect(await screen.findByRole('button', { name: /Join & Play/ })).toBeEnabled()
 })
 
 test('another funded table links to the current seat', async () => {
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response({ ...status, other_table_id: 5 })))
   render(page())
-  expect(await screen.findByRole('link', { name: 'Go to your table' })).toHaveAttribute('href', '/tables/5')
-  expect(screen.queryByRole('button', { name: /Join table/ })).not.toBeInTheDocument()
+  expect(await screen.findByRole('link', { name: 'Return to your game' })).toHaveAttribute('href', '/tables/5/play')
+  expect(screen.queryByRole('button', { name: /Join & Play/ })).not.toBeInTheDocument()
 })
 
 test('full playing tables prevent joining', async () => {
-  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response({ ...status, player_count: 2 })))
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response({ ...status, table_status: 'playing', player_count: 2 })))
   render(page(true, { ...table, status: 'playing' }))
-  expect(await screen.findByRole('button', { name: /Join table/ })).toBeDisabled()
+  expect(await screen.findByRole('button', { name: /Join & Play/ })).toBeDisabled()
   expect(screen.getByText('This table is full.')).toBeInTheDocument()
 })
 
 test('players can join a playing table for its next hand', async () => {
-  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response({ ...status, player_count: 1 })))
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response({ ...status, table_status: 'playing', player_count: 1 })))
   render(page(true, { ...table, status: 'playing' }))
-  expect(await screen.findByRole('button', { name: /Join table/ })).toBeEnabled()
+  expect(await screen.findByRole('button', { name: /Join & Play/ })).toBeEnabled()
   expect(screen.getByText(/dealt into the next hand/)).toBeInTheDocument()
 })
 
 test('seated players cannot leave a playing table', async () => {
-  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response({ ...status, can_leave: false, seat: { id: 2, stack: 100, buy_in: 100 } })))
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response({ ...funded, table_status: 'playing', can_leave: false })))
   render(page(true, { ...table, status: 'playing' }))
   expect(await screen.findByRole('button', { name: /Leave table/ })).toBeDisabled()
   expect(screen.getByText(/Finish or fold your hand/)).toBeInTheDocument()
 })
 
 test('a folded player can leave during another active hand', async () => {
-  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response({ ...status, seat: { id: 2, stack: 100, buy_in: 100 } })))
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response({ ...funded, table_status: 'playing' })))
   render(page(true, { ...table, status: 'playing' }))
   expect(await screen.findByRole('button', { name: /Leave table/ })).toBeEnabled()
   expect(screen.getByText(/remaining table chips return/)).toBeInTheDocument()
+})
+
+test('a seat taken in another tab is discovered automatically on focus', async () => {
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(response(status))
+    .mockResolvedValueOnce(response(funded)))
+  render(page())
+  await screen.findByRole('button', { name: /Join & Play/ })
+  fireEvent(window, new Event('focus'))
+  expect(await screen.findByRole('link', { name: 'Open poker table' })).toBeVisible()
+  expect(sync).toHaveBeenLastCalledWith(funded)
 })

@@ -11,6 +11,17 @@ from .access import require_table_access
 from .live_updates import queue_game_update
 
 
+class DisclaimerRequired(APIException):
+    status_code = 403
+    default_code = "disclaimer_required"
+
+    def __init__(self):
+        super().__init__({
+            "detail": "Accept the play-money disclaimer before joining a table.",
+            "code": self.default_code,
+        })
+
+
 class SeatingConflict(APIException):
     status_code = 409
     default_detail = "The seat could not be changed. Refresh and try again."
@@ -39,6 +50,7 @@ def _payload(table, user, seat):
         "table_id": table.pk, "player_count": table.player_count,
         "table_status": table.status,
         "chip_balance": user.chip_balance,
+        "disclaimer_accepted": user.disclaimer_accepted_at is not None,
         "seat": {"id": seat.pk, "buy_in": seat.buy_in, "stack": seat.stack} if seat else None,
         "can_leave": can_leave,
     }
@@ -57,6 +69,8 @@ def join_table(table_id, user_id):
         raise SeatingConflict("This table is closed.")
     if table.player_count >= table.max_players:
         raise SeatingConflict("This table is full.")
+    if user.disclaimer_accepted_at is None:
+        raise DisclaimerRequired()
     required = max(table.buy_in, table.minimum_balance)
     if user.chip_balance < required:
         raise SeatingConflict(f"You need at least {required:,} chips to join this table.")

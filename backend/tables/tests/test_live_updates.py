@@ -5,6 +5,7 @@ from channels.testing import WebsocketCommunicator
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import AnonymousUser
 from django.test import override_settings
+from django.utils import timezone
 import pytest
 
 from config.asgi import application
@@ -23,7 +24,9 @@ IN_MEMORY_CHANNEL_LAYER = {
 def create_game(max_players=2):
     User = get_user_model()
     users = [
-        User.objects.create_user(username=f"live-player-{index}", chip_balance=1_000)
+        User.objects.create_user(
+            username=f"live-player-{index}", chip_balance=1_000, disclaimer_accepted_at=timezone.now()
+        )
         for index in range(2)
     ]
     table = PokerTable.objects.create(
@@ -80,6 +83,7 @@ def test_new_seat_notifies_players_already_connected_to_the_table():
     late_user = get_user_model().objects.create_user(
         username="live-late-player",
         chip_balance=1_000,
+        disclaimer_accepted_at=timezone.now(),
     )
 
     async def exercise():

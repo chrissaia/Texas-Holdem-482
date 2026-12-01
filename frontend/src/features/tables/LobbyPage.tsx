@@ -6,9 +6,10 @@ import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { ApiError } from '../../api/client'
 import info from '../../assets/figma/info.svg'
-import zap from '../../assets/figma/zap.svg'
+import { useProfile } from '../profile/context'
 import { listTables } from './api'
 import type { TableList } from './types'
+import { useTableJoin } from './useTableJoin'
 import { SEAT_OPTIONS } from './validation'
 import './lobby.css'
 
@@ -17,6 +18,8 @@ const format = (n: number) => n.toLocaleString('en-US')
 
 /** Render the lobby page interface and its current state. */
 export function LobbyPage() {
+  const { registered, loading: identityLoading } = useProfile()
+  const { join, joiningTableId, joinError, disclaimer } = useTableJoin()
   const [params, setParams] = useSearchParams()
   const [attempt, setAttempt] = useState(0)
   const [response, setResponse] = useState<{
@@ -136,15 +139,6 @@ export function LobbyPage() {
             <option value="players">Most players</option>
           </select>
         </div>
-        <button
-          className="button primary"
-          type="button"
-          disabled
-          title="Joining is coming in a later story"
-        >
-          <img src={zap} alt="" />
-          Quick Join
-        </button>
       </div>
       <Link className="button" to="/tables/private">My private tables and invitations</Link>
       <section className="panel lobby-filters" aria-labelledby="filters-title">
@@ -342,13 +336,33 @@ export function LobbyPage() {
                             </span>
                           </td>
                           <td>
+                            {identityLoading || registered ? (
+                              <button
+                                className="button primary table-action"
+                                type="button"
+                                aria-label={`Join & Play at ${table.name}`}
+                                disabled={identityLoading || joiningTableId !== null || !!disclaimer}
+                                onClick={() => void join(table.id)}
+                              >
+                                {joiningTableId === table.id ? 'Joining…' : 'Join & Play'}
+                              </button>
+                            ) : (
+                              <Link className="button primary table-action" to="/login"
+                                aria-label={`Join & Play at ${table.name} (sign in required)`}>Join &amp; Play</Link>
+                            )}
                             <Link
-                              className="button primary table-action"
-                              aria-label={`View ${table.name}`}
+                              className="button quiet table-action"
+                              aria-label={`Details for ${table.name}`}
                               to={`/tables/${table.id}`}
                             >
-                              View Table →
+                              Details
                             </Link>
+                            {joinError?.tableId === table.id && (
+                              <p className="field-error" role="alert">
+                                {joinError.message}{' '}
+                                {joinError.otherTableId && <Link to={`/tables/${joinError.otherTableId}/play`}>Return to your game</Link>}
+                              </p>
+                            )}
                           </td>
                         </tr>
                       ))}
@@ -412,6 +426,7 @@ export function LobbyPage() {
           Refresh tables
         </button>
       </div>
+      {disclaimer}
     </div>
   )
 }

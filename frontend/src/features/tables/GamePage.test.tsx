@@ -220,10 +220,23 @@ test('failed table access explains that sign-in and a seat are required', async 
   renderGame()
 
   expect(await screen.findByRole('heading', { name: 'Table unavailable' })).toBeVisible()
-  expect(screen.getByText(/Return to table details and select Join table/)).toBeVisible()
+  expect(screen.getByText(/Return to table details and select Join & Play/)).toBeVisible()
   expect(screen.getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/login')
   expect(screen.getByRole('link', { name: 'Table details' })).toHaveAttribute('href', '/tables/1')
   expect(sockets).toHaveLength(0)
+})
+
+test('losing the seat in another tab clears the private game after the socket closes', async () => {
+  vi.stubGlobal('WebSocket', MockWebSocket)
+  vi.stubGlobal('fetch', vi.fn()
+    .mockResolvedValueOnce(response(state))
+    .mockResolvedValueOnce(response({ detail: 'Join this table before opening the game.' }, 403)))
+  renderGame()
+
+  await screen.findByText('Live updates on')
+  sockets[0].onclose?.(new CloseEvent('close', { code: 4403 }))
+  expect(await screen.findByRole('heading', { name: 'Table unavailable' })).toBeVisible()
+  expect(screen.queryByLabelText('Your private cards')).not.toBeInTheDocument()
 })
 
 test('hints can be turned off without disabling moves and the choice survives a reload', async () => {

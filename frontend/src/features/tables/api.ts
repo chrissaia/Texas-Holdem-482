@@ -31,14 +31,18 @@ export const listTables = (query: string) =>
 
 export type SeatStatus = {
   table_id: number
+  table_status: PokerTable['status']
   player_count: number
   chip_balance: number
+  disclaimer_accepted: boolean
   seat: { id: number; buy_in: number; stack: number } | null
   can_leave: boolean
   other_table_id: number | null
   csrf_token: string
 }
 
+export const getCurrentSeat = () =>
+  request<{ table_id: number | null }>('/api/tables/current-seat/')
 export const getSeat = (id: number) => request<SeatStatus>(`/api/tables/${id}/seat/`)
 export const changeSeat = (id: number, method: 'POST' | 'DELETE', token: string) =>
   request<SeatStatus>(`/api/tables/${id}/seat/`, {
