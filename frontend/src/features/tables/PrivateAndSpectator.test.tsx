@@ -10,7 +10,11 @@ import type { PokerTable } from './types'
 
 const response = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status })
 const state = { id: 1, name: 'Crew', status: 'waiting', is_public: false, max_players: 2, small_blind: 5, big_blind: 10, gameplay_available: false, players: [{ id: 2, username: 'Friend', stack: 100 }] }
-const table = { ...state, host: { id: 1, username: 'Host' } } as unknown as PokerTable
+const table: PokerTable = {
+  ...state, status: 'waiting', host: { id: 1, username: 'Host' },
+  buy_in: 100, minimum_balance: 100, bot_count: 0, bot_difficulty: 'medium',
+  player_count: 1, created_at: '', last_activity_at: '',
+}
 const profile = { registered: true, loading: false, error: '', profile: null, token: '', refresh: vi.fn(), update: vi.fn() }
 afterEach(() => vi.unstubAllGlobals())
 

@@ -106,6 +106,10 @@ function BackButton() {
 /** List calls for this module's test scenario. */
 const listCalls = (fetch: ReturnType<typeof vi.fn>) =>
   fetch.mock.calls.filter(/* Keep only entries satisfying the surrounding collection rule. */ ([path]) => String(path).startsWith('/api/tables/?'))
+function openFilters() {
+  fireEvent.click(screen.getByText(/^Filters/, { selector: 'summary' }))
+}
+
 afterEach(/* Restore test isolation after the preceding scenario. */ () => vi.unstubAllGlobals())
 
 test('loads public database-shaped data and opens saved table details', /* Verify loads public database-shaped data and opens saved table details. */ async () => {
@@ -114,11 +118,13 @@ test('loads public database-shaped data and opens saved table details', /* Verif
   )
   expect(screen.getByText('Loading public tables…')).toBeVisible()
   expect(await screen.findByRole('link', { name: 'Blue Hour' })).toBeVisible()
-  expect(screen.getByText('1 ACTIVE TABLES · 4 PLAYERS')).toBeVisible()
+  expect(screen.getByText('Find a game and take an open seat.')).toBeVisible()
   const table = screen.getByRole('table')
   expect(within(table).getByText('4 / 6')).toBeVisible()
   expect(within(table).getByText('25 / 50')).toBeVisible()
-  expect(within(table).getByText('Available')).toBeVisible()
+  expect(within(table).getByText('2 open')).toBeVisible()
+  expect(within(table).getByText('1,000')).toBeVisible()
+  expect(within(table).getByRole('button', { name: 'Join & Play at Blue Hour' })).toBeEnabled()
   fireEvent.click(screen.getByRole('link', { name: 'Details for Blue Hour' }))
   expect(await screen.findByText('Hosted by Mira')).toBeVisible()
   expect(await screen.findByRole('button', { name: /Join & Play/ })).toBeEnabled()
@@ -141,8 +147,9 @@ test('search submits trimmed terms and filters/sort combine in URL requests', /*
       ),
     ).toBe('Mira'),
   )
+  openFilters()
   for (const [label, value] of [
-    ['Buy-in', '1000'],
+    ['Maximum buy-in', '1000'],
     ['Blind level', '50'],
     ['Table size', '6'],
     ['Sort by', 'buy_in'],
@@ -185,7 +192,8 @@ test('filter changes reset page and browser back restores previous filters', /* 
   )
   await screen.findByRole('link', { name: 'Blue Hour' })
   expect(screen.getByRole('searchbox')).toHaveValue('Mira')
-  fireEvent.change(screen.getByLabelText('Buy-in'), {
+  openFilters()
+  fireEvent.change(screen.getByLabelText('Maximum buy-in'), {
     target: { value: '400' },
   })
   await screen.findByRole('link', { name: 'Blue Hour' })
@@ -196,7 +204,7 @@ test('filter changes reset page and browser back restores previous filters', /* 
   ).toBe(false)
   fireEvent.click(screen.getByRole('button', { name: 'Browser back' }))
   await screen.findByRole('link', { name: 'Blue Hour' })
-  expect(screen.getByLabelText('Buy-in')).toHaveValue('')
+  expect(screen.getByLabelText('Maximum buy-in')).toHaveValue('')
   expect(
     new URL(listCalls(fetch).at(-1)![0], 'http://local').searchParams.get(
       'page',
@@ -232,11 +240,11 @@ test('pagination preserves filters and updates the matching range', /* Verify pa
 test('empty lobby invites creation without fake rows', /* Verify empty lobby invites creation without fake rows. */ async () => {
   setup(/* Handle the setup callback using the current operation's state. */ () => respond(results([])))
   expect(
-    await screen.findByText('The next poker night starts with you.'),
+    await screen.findByText('No public tables yet.'),
   ).toBeVisible()
   expect(screen.queryByRole('table')).not.toBeInTheDocument()
   fireEvent.click(screen.getByRole('link', { name: 'Create the first table' }))
-  expect(await screen.findByText('Your table. Your rules.')).toBeVisible()
+  expect(await screen.findByRole('heading', { name: 'Create Table' })).toBeVisible()
 })
 
 test('no-match message and reset clear search, filters, sorting, and page', /* Verify no-match message and reset clear search, filters, sorting, and page. */ async () => {
@@ -246,6 +254,7 @@ test('no-match message and reset clear search, filters, sorting, and page', /* V
     '/lobby?search=missing&max_players=2&ordering=name&page=2',
   )
   expect(await screen.findByText('No tables match your filters.')).toBeVisible()
+  openFilters()
   fireEvent.click(screen.getByRole('button', { name: 'Reset filters' }))
   await waitFor(/* Wait for the expected asynchronous UI or request state. */ () =>
     expect(listCalls(fetch).at(-1)![0]).toBe(
@@ -305,7 +314,7 @@ test('out-of-order responses cannot replace the latest search', /* Verify out-of
   )
 })
 
-test('full and playing statuses are distinct and unimplemented actions remain disabled', /* Verify full and playing statuses are distinct and unimplemented actions remain disabled. */ async () => {
+test('full and playing statuses are distinct and filters show only implemented options', /* Verify full and playing statuses are distinct and filters show only implemented options. */ async () => {
   setup(
     /* Handle the setup callback using the current operation's state. */
     () =>
@@ -319,7 +328,7 @@ test('full and playing statuses are distinct and unimplemented actions remain di
   )
   expect(await screen.findByText('Full')).toBeVisible()
   expect(screen.getByText('Playing')).toBeVisible()
-  expect(screen.getByRole('button', { name: 'Friends playing' })).toBeDisabled()
+  expect(screen.queryByRole('button', { name: 'Friends playing' })).not.toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'Bot tables' })).toBeEnabled()
 })
 
@@ -380,7 +389,7 @@ test.each(['This table is full.', 'You need at least 1,000 chips to join this ta
     })
     fireEvent.click(await screen.findByRole('button', { name: 'Join & Play at Blue Hour' }))
     expect(await screen.findByRole('alert')).toHaveTextContent(detail)
-    expect(screen.getByRole('heading', { name: 'Find your table.' })).toBeVisible()
+    expect(screen.getByRole('heading', { name: 'Lobby' })).toBeVisible()
     expect(seatPosts(fetch)).toHaveLength(1)
     expect(fetch.mock.calls.some(([path]) => path === '/api/tables/12/game/')).toBe(false)
   },
@@ -440,7 +449,8 @@ test('bot tables are labeled and the working lobby filter adds its query', async
   const fetch = setup(url =>
     respond(results(url.searchParams.get('bot_tables') === 'true' ? [botTable] : [blue])),
   )
-  expect(await screen.findByText('—')).toBeVisible()
+  await screen.findByRole('link', { name: 'Blue Hour' })
+  expect(screen.queryByText('Practice chips')).not.toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: 'Bot tables' }))
   expect(await screen.findByText('2 bots · hard')).toBeVisible()
   await waitFor(() => {
@@ -459,27 +469,58 @@ test('creation appears in lobby through the new success link', /* Verify creatio
     if (url.pathname === '/api/tables/')
       return respond(results(saved ? [blue] : []))
     return respond(blue)
-  }, '/tables/create')
-  fireEvent.change(await screen.findByLabelText('Table name'), {
-    target: { value: 'Blue Hour' },
-  })
+  }, '/tables/create', { seat: () => respond({ ...seatStatus, other_table_id: 89 }) })
   await waitFor(/* Wait for the expected asynchronous UI or request state. */ () =>
     expect(
-      screen.getByRole('button', { name: 'Create Table →' }),
+      screen.getByRole('button', { name: 'Create & Play' }),
     ).toBeEnabled(),
   )
-  fireEvent.click(screen.getByRole('button', { name: 'Create Table →' }))
-  await screen.findByText('Table created!')
-  fireEvent.click(screen.getByRole('link', { name: 'See it in the lobby →' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Create & Play' }))
+  expect(await screen.findByRole('link', { name: 'Return to your game' })).toHaveAttribute('href', '/tables/89/play')
+  fireEvent.click(screen.getByRole('link', { name: 'Back to lobby' }))
   expect(await screen.findByRole('link', { name: 'Blue Hour' })).toBeVisible()
 })
 
 /** Range filters survive in the request URL alongside existing lobby filters. */
 test('minimum buy-in is sent to the server and reset with other filters', async () => {
   const fetch = setup()
-  await screen.findByLabelText('Minimum buy-in')
+  openFilters()
   fireEvent.change(screen.getByLabelText('Minimum buy-in'), { target: { value: '100' } })
   await waitFor(() => expect(fetch.mock.calls.some(([path]) => String(path).includes('min_buy_in=100'))).toBe(true))
   fireEvent.click(screen.getByRole('button', { name: 'Reset filters' }))
   await waitFor(() => expect(screen.getByLabelText('Minimum buy-in')).toHaveValue(null))
+})
+
+test('My Tables shows private invitations and keeps the public filters when switching', async () => {
+  const invited = { ...blue, name: 'Crew Table', is_public: false }
+  const fetch = setup(url => {
+    if (url.pathname === '/api/tables/private/') return respond({ results: [invited] })
+    if (url.pathname === '/api/tables/12/game/') return respond({ ...game, table: invited })
+    return respond(results())
+  }, '/lobby?search=Mira', {
+    seat: init => respond(init?.method === 'POST' ? { ...seatStatus, seat: fundedSeat } : seatStatus),
+  })
+
+  await screen.findByRole('link', { name: blue.name })
+  expect(fetch.mock.calls.some(([path]) => path === '/api/tables/private/')).toBe(false)
+  fireEvent.click(screen.getByRole('link', { name: 'My Tables' }))
+  expect(await screen.findByRole('link', { name: invited.name })).toBeVisible()
+  expect(screen.getByRole('link', { name: 'My Tables' })).toHaveAttribute('aria-current', 'page')
+  expect(screen.getByRole('link', { name: 'Details for Crew Table' })).toHaveAttribute('href', '/tables/12')
+  expect(screen.queryByRole('link', { name: blue.name })).not.toBeInTheDocument()
+
+  fireEvent.click(screen.getByRole('link', { name: 'Public Games' }))
+  await screen.findByRole('link', { name: blue.name })
+  expect(screen.getByRole('searchbox')).toHaveValue('Mira')
+  fireEvent.click(screen.getByRole('link', { name: 'My Tables' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Join & Play at Crew Table' }))
+  expect(await screen.findByRole('heading', { name: invited.name })).toBeVisible()
+  expect(seatPosts(fetch)).toHaveLength(1)
+})
+
+test('guests can open My Tables without fetching the private directory', async () => {
+  const fetch = setup(undefined, '/tables/private', { anonymous: true })
+  expect(await screen.findByText('to see your private tables and invitations.')).toBeVisible()
+  expect(screen.getByRole('link', { name: 'Public Games' })).toHaveAttribute('href', '/lobby')
+  expect(fetch.mock.calls.some(([path]) => path === '/api/tables/private/')).toBe(false)
 })

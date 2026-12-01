@@ -3,11 +3,14 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { request } from '../../api/client'
 import { useProfile } from '../profile/context'
+import { LobbyTableList } from './LobbyTableList'
 import type { PokerTable } from './types'
+import { useTableJoin } from './useTableJoin'
 
 /** Fetch private entries only after registered identity has been established. */
 export function PrivateTablesPage() {
   const { registered, loading } = useProfile()
+  const joining = useTableJoin()
   const [tables, setTables] = useState<PokerTable[] | null>(null)
   const [error, setError] = useState('')
   const [attempt, setAttempt] = useState(0)
@@ -19,10 +22,23 @@ export function PrivateTablesPage() {
       .catch(() => { if (active) setError('We could not load your private tables.') })
     return () => { active = false }
   }, [registered, loading, attempt])
-  return <section className="panel">
-    <h1>Private tables and invitations</h1>
-    <Link to="/tables/create">Create a private table</Link>
-    {loading ? <p role="status">Checking your account…</p> : !registered ? <p><Link to="/login">Sign in</Link> to see your invitations.</p> : error ? <p role="alert">{error}</p> : !tables ? <p role="status">Loading private tables…</p> : tables.length ? <ul>{tables.map(table => <li key={table.id}><Link to={`/tables/${table.id}`}>{table.name}</Link> · hosted by {table.host.username} · {table.status}</li>)}</ul> : <p>No hosted tables or invitations yet.</p>}
-    {registered && <button className="button" onClick={() => { setError(''); setTables(null); setAttempt(n => n + 1) }}>Refresh private tables</button>}
-  </section>
+  return (
+    <section className="panel lobby-browser" aria-labelledby="private-games-title">
+      <div className="lobby-private-heading">
+        <div>
+          <h2 id="private-games-title">Private tables</h2>
+          <p className="muted">Tables you host or have been invited to.</p>
+        </div>
+        {registered && <button className="text-button" type="button" disabled={!error && !tables}
+          onClick={() => { setError(''); setTables(null); setAttempt(n => n + 1) }}>Refresh private tables</button>}
+      </div>
+      {loading ? <p role="status">Checking your account…</p>
+        : !registered ? <p><Link to="/login">Sign in</Link> to see your private tables and invitations.</p>
+        : error ? <p role="alert">{error}</p>
+        : !tables ? <p role="status">Loading private tables…</p>
+        : tables.length ? <LobbyTableList tables={tables} label="Private games" joining={joining} />
+        : <p role="status">No private tables or invitations yet.</p>}
+      {joining.disclaimer}
+    </section>
+  )
 }
