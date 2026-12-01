@@ -216,7 +216,7 @@ def _set_turn(hand, player, now):
         if player.seat.is_sitting_out:
             hand.turn_deadline = now
         elif player.user.is_bot:
-            delay = max(0.1, settings.POKER_BOT_TURN_DELAY_SECONDS)
+            delay = max(0.1, settings.POKER_BOT_TURN_DELAY_SECONDS) * random.uniform(1, 1.5)
             hand.turn_deadline = now + timedelta(seconds=delay)
         else:
             hand.turn_deadline = now + timedelta(seconds=TURN_SECONDS)

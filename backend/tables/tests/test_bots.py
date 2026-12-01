@@ -16,7 +16,7 @@ from rest_framework.test import APIClient
 from conftest import csrf_client
 from progression.models import Event
 from tables.bot_players import create_bot_seats
-from tables.gameplay import apply_game_action, get_game_state, process_expired_table
+from tables.gameplay import _set_turn, apply_game_action, get_game_state, process_expired_table
 from tables.models import HandParticipant, PokerAction, PokerHand, PokerTable, TableSeat
 from tables.seating import join_table, leave_table
 
@@ -190,6 +190,21 @@ def test_leaving_a_practice_table_never_refunds_the_table_stack(registered_user)
     assert result["chip_balance"] == 45
     assert registered_user.chip_balance == 45
     assert not TableSeat.objects.filter(table=table, user=registered_user).exists()
+
+
+def test_bot_deadline_varies_per_turn_and_is_persisted(settings, registered_user):
+    settings.POKER_BOT_TURN_DELAY_SECONDS = 1.8
+    table = create_table(registered_user)
+    join_table(table.pk, registered_user.pk)
+    hand = PokerHand.objects.get(table=table)
+    bot = hand.participants.get(user__is_bot=True)
+    now = timezone.now()
+    with patch("tables.gameplay.random.uniform", side_effect=[1.0, 1.5]) as sample:
+        for delay in (1.8, 2.7):
+            _set_turn(hand, bot, now)
+            hand.refresh_from_db()
+            assert hand.turn_deadline == now + timedelta(seconds=delay)
+    assert all(call.args == (1, 1.5) for call in sample.call_args_list)
 
 
 def test_worker_applies_a_bot_move_once_and_broadcasts(registered_user):
