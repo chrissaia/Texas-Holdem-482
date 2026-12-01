@@ -426,7 +426,7 @@ function GameControls({ state, onAction, pending, secondsLeft, showHints }: {
 export function GamePage() {
   const { id = '' } = useParams()
   const finishCashOut = useCashOut()
-  const { walletBalance } = useProfile()
+  const { walletBalance, refresh: refreshProfile } = useProfile()
   const [state, setState] = useState<GameState | null>(null)
   const [tableResult, setTableResult] = useState<HandResultSummary | null>(null)
   const lastSeenHand = useRef<number | null>(null)
@@ -445,12 +445,15 @@ export function GamePage() {
 
   const showSnapshot = useCallback((value: GameState) => {
     const completed = value.last_hand?.number ?? 0
-    if (value.last_hand && lastSeenHand.current !== null && completed > lastSeenHand.current) {
+    const previous = lastSeenHand.current
+    if (previous !== null && completed < previous) return
+    if (value.last_hand && previous !== null && completed > previous) {
       setTableResult(value.last_hand)
+      refreshProfile()
     }
-    lastSeenHand.current = Math.max(completed, lastSeenHand.current ?? 0)
+    lastSeenHand.current = completed
     setState(value)
-  }, [])
+  }, [refreshProfile])
 
   useEffect(() => {
     if (!tableResult) return
@@ -546,10 +549,10 @@ export function GamePage() {
 
   const leavingAfterHand = state?.viewer_seat.leave_after_hand
   useEffect(() => {
-    if (!leavingAfterHand || liveConnected) return
+    if (!hasGameAccess || liveConnected) return
     const timer = window.setInterval(requestRefresh, 3000)
     return () => window.clearInterval(timer)
-  }, [leavingAfterHand, liveConnected, requestRefresh])
+  }, [hasGameAccess, liveConnected, requestRefresh])
 
   const deadline = state?.game?.turn_deadline
   useEffect(() => {

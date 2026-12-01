@@ -1,6 +1,8 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, expect, test, vi } from 'vitest'
+import { ProfileContext } from '../profile/context'
+import type { ProfileState } from '../profile/context'
 import { GamePage } from './GamePage'
 import { HINTS_STORAGE_KEY } from './hintsPreference'
 import type { GameActionEvent } from './types'
@@ -125,17 +127,48 @@ afterEach(() => {
   sockets.length = 0
 })
 
-function renderGame() {
+function renderGame(profile: Partial<ProfileState> = {}) {
   return render(
-    <MemoryRouter initialEntries={['/tables/1/play']}>
-      <Routes>
-        <Route path="/tables/:id/play" element={<GamePage />} />
-        <Route path="/tables/:id" element={<h1>Details</h1>} />
-        <Route path="/play" element={<h1>Play Poker</h1>} />
-      </Routes>
-    </MemoryRouter>,
+    <ProfileContext.Provider value={{
+      registered: true, profile: null, loading: false, token: '', error: '',
+      refresh: vi.fn(), update: vi.fn(), ...profile,
+    }}>
+      <MemoryRouter initialEntries={['/tables/1/play']}>
+        <Routes>
+          <Route path="/tables/:id/play" element={<GamePage />} />
+          <Route path="/tables/:id" element={<h1>Details</h1>} />
+          <Route path="/play" element={<h1>Play Poker</h1>} />
+        </Routes>
+      </MemoryRouter>
+    </ProfileContext.Provider>,
   )
 }
+
+test('settled hands update the stack and refresh the wallet once despite repeated or stale snapshots', async () => {
+  const settled = {
+    ...state, game: null,
+    viewer_seat: { ...state.viewer_seat, stack: 230 },
+    last_hand: { number: 4, pot: 150, board: [], winners: [] },
+  }
+  const fetch = vi.fn()
+    .mockResolvedValueOnce(response(state))
+    .mockResolvedValueOnce(response(settled))
+    .mockResolvedValueOnce(response(settled))
+    .mockResolvedValueOnce(response(state))
+  const refresh = vi.fn()
+  vi.stubGlobal('fetch', fetch)
+  vi.stubGlobal('WebSocket', MockWebSocket)
+  renderGame({ refresh })
+  await screen.findByText('Live updates on')
+
+  await act(async () => sockets[0].notify())
+  expect(await screen.findByText('Practice stack · 230 chips')).toBeVisible()
+  await act(async () => sockets[0].notify())
+  await act(async () => sockets[0].notify())
+  expect(fetch).toHaveBeenCalledTimes(4)
+  expect(screen.getByText('Practice stack · 230 chips')).toBeVisible()
+  expect(refresh).toHaveBeenCalledTimes(1)
+})
 
 test('Leave After Hand queues a request and lets the player finish their turn', async () => {
   vi.stubGlobal('WebSocket', MockWebSocket)

@@ -293,6 +293,9 @@ then fetches its own authorized state; WebSocket messages never contain cards or
 other private game state. The seated-player GET includes an ordered `action_feed`
 for the current and last completed hands on load. Subsequent reads can pass
 `after_action_id` to catch up across hands and page through any missed actions.
+The game screen refreshes the wallet after each newly observed completed hand.
+The table stack comes from the game state. The screen polls if the live
+connection is unavailable.
 The feed reports recorded chips contributed in `amount` and the cumulative
 street target in `bet_to` for bets and raises.
 Redis backs the shared Channels layer in Compose and
