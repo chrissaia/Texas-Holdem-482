@@ -69,15 +69,15 @@ test('insufficient chips block joining and explain the threshold', async () => {
   expect(fetch).toHaveBeenCalledTimes(1)
 })
 
-test('practice bots allow joining without wallet chips', async () => {
+test('tables with bots still require wallet chips to join', async () => {
   const fetch = vi.fn((_path: string, init?: RequestInit) =>
     Promise.resolve(response({ ...(init?.method === 'POST' ? funded : status), chip_balance: 0 })),
   )
   vi.stubGlobal('fetch', fetch)
   render(page(true, { ...table, bot_count: 1 }))
-  expect(await screen.findByText(/never affect your wallet/)).toBeInTheDocument()
-  fireEvent.click(await screen.findByRole('button', { name: /practice chips/ }))
-  expect(await screen.findByRole('heading', { name: 'Game screen' })).toBeInTheDocument()
+  expect(await screen.findByText(/Joining reserves 100 chips from your wallet/)).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Join & Play · 100 chips' })).toBeDisabled()
+  expect(screen.getByText(/You need at least 200 chips/)).toBeVisible()
 })
 
 test('exact minimum balance allows requesting a seat', async () => {

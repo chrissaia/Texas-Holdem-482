@@ -60,7 +60,7 @@ function TableRecord({ id }: { id: string }) {
           <p className="muted">Hosted by {table.host.username}</p>
           {table.bot_count > 0 && (
             <p className="notice">
-              Practice table · {table.bot_count} {table.bot_count === 1 ? 'bot' : 'bots'} · {table.bot_difficulty}
+              {table.bot_count} {table.bot_count === 1 ? 'bot' : 'bots'} · {table.bot_difficulty}
               difficulty. Wallet chips and progression are not affected.
             </p>
           )}

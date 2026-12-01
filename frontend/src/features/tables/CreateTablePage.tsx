@@ -191,12 +191,11 @@ export function CreateTablePage({ context, loading, error, refresh }: ContextSta
                 </div>
               </div>
 
-              <FormField label={input.bot_count ? 'Buy-in (practice chips)' : 'Buy-in (chips)'} id="buy-in"
+              <FormField label="Buy-in (chips)" id="buy-in"
                 type="number" inputMode="numeric" min={1} max={MAX_CHIPS} step={1} required
                 value={Number.isNaN(input.buy_in) ? '' : input.buy_in} errors={errors.buy_in}
                 onChange={event => update('buy_in', event.target.valueAsNumber)} />
             </div>
-            {input.bot_count > 0 && <p className="field-hint">Bot games use practice chips and don’t affect your wallet or earn XP.</p>}
 
             <details ref={advanced} className="setup-advanced">
               <summary>Advanced settings</summary>

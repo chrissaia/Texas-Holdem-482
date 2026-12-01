@@ -105,7 +105,8 @@ only on selected public tables.
 Both paths recheck the roster, occupancy count, hands, cash-out records, and
 invitations under the table lock shared by seating and gameplay. Human seats
 stay funded even when sitting out. Active hands, pending cash-outs, and issued
-invitations block cleanup. Bot-only practice seats do not block cleanup.
+invitations block cleanup. Bot-only seats do not block cleanup. Retirement
+returns remaining funded bot stacks to the shared reserve.
 Tables with completed hands, cash-out receipts, or chat history are closed and
 hidden from the lobby, preserving those records. Eligible tables without
 history are deleted.
@@ -132,7 +133,7 @@ Coordinate user field and migration changes before implementation. Royal and Kel
 
 ## Scope and known document differences
 
-The system design’s 60% coverage baseline is superseded for Sprint 1 by the above-80% statement and above-50% branch-coverage target. S13 has a working form/API and tests; S10 provides public browsing, filters, sorting, and pagination; S21 provides online-friend status, direct messaging, and table chat. Iteration 3 gameplay and isolated practice bots are implemented as described below. Professor acceptance remains pending, and other owners’ story ownership remains separate. The Create Table layout uses inspected Figma frame 12:1619.
+The system design’s 60% coverage baseline is superseded for Sprint 1 by the above-80% statement and above-50% branch-coverage target. S13 has a working form/API and tests; S10 provides public browsing, filters, sorting, and pagination; S21 provides online-friend status, direct messaging, and table chat. Iteration 3 gameplay and wallet-funded bots are implemented as described below. Professor acceptance remains pending, and other owners’ story ownership remains separate. The Create Table layout uses inspected Figma frame 12:1619.
 
 ## S5/S14/S29 profiles and virtual chips
 
@@ -232,7 +233,7 @@ The game payload offers `viewer_seat.rebuy` for an empty seat outside an active
 hand with no pending cash-out. `POST /api/tables/<id>/seat/rebuy/` accepts
 `{seat_id, last_hand_number}` with CSRF. It applies the table's buy-in to the
 same seat after validating the last completed hand and existing buy-in rules.
-Practice rebuys restore practice chips.
+Rebuys use the same wallet rules at human-only and bot-enabled tables.
 Leave returns the current stack and deletes the seat atomically. The response
 includes `cash_out: {seat_id, chips, is_practice}` when a seat is released.
 During an active hand, a player who has not folded can request `after_hand: true`.
@@ -321,7 +322,7 @@ The gameplay UI sends the hand ID and turn timestamp together with
 betting actions so the server can reject a stale click. When sent, both
 fields are required. See the [S22 walkthrough](../team/kelechi/s22-afk-players.md).
 
-## Computer-controlled practice opponents
+## Wallet-funded computer opponents
 
 Table creation accepts `bot_count` (zero through `max_players - 1`) and
 `bot_difficulty` (`easy`, `medium`, or `hard`). Configured bots are created as
@@ -330,13 +331,33 @@ inactive `accounts.User` identities with unusable passwords, occupy ordinary
 The inactive marker and database constraint prevent bot identities from
 authenticating as player accounts.
 
-Bot-enabled tables are practice-only. Human seats receive a table-local
-practice stack without debiting the wallet; leaving discards that stack rather
-than crediting the wallet. Bot stacks are also table-local. This prevents
-bot-funded chips from becoming spendable chips. Bot tables do not record human
-hand/table progression events, XP, or achievements. At least one human seat is
-reserved, and hands start only while a funded human is seated, so an unattended
-bot-only table cannot run indefinitely.
+Migration `tables.0009` issues 1,000,000 virtual chips once per database into
+`BotChipPool`. Both public and private creation transfer one table buy-in per
+bot from that reserve into the bot's `TableSeat.stack` under database locks.
+Creation rolls back if the reserve cannot cover the allocation. The
+`BotTableFunding` record preserves each table's allocation and returned
+amount, including after a table is deleted. The migration is irreversible
+because reseeding a spent reserve could issue the same chips twice.
+
+Human players use their wallets for buy-ins, rebuys, and cash-outs on all new
+tables. Their wallet, current stack, and buy-in are displayed separately.
+Hand contributions move chips from stacks to the active pot. Settlement moves
+them back to stacks, and cash-out moves a departing human's remaining stack
+to their wallet. Bot stacks receive no automatic refills. Busted bots wait
+with a zero stack, and a new hand needs two funded players including a human.
+Bot-enabled tables continue to skip XP and achievements.
+
+Retiring a funded bot table returns its remaining bot stacks to the reserve.
+The original reserve issuance and existing account rewards increase total
+virtual chips. Allocation, betting, settlement, cash-out, and retirement
+transfer chips between the reserve, wallets, table stacks, and active pots.
+
+The migration marks old free-practice tables as `legacy_practice` and closes
+unoccupied ones with no active hand. Those tables are hidden in browsing.
+Existing players can finish the active hand and leave. Legacy stacks were
+issued without wallet debits and are discarded on exit. Existing receipts
+keep their original values. New seats, rebuys, and hands are blocked on legacy
+tables.
 
 `tables.bot_strategy` uses only the acting bot's hole cards, public board,
 round, pot, call amount, stack, difficulty, and engine-provided legal actions.

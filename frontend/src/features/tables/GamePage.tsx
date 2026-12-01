@@ -53,6 +53,7 @@ function PlayerSeat({ player, viewerId, handNumber, action }: {
         {player.is_turn && <span className="player-tag acting-tag">Acting</span>}
         {player.folded && <span className="player-tag">Folded</span>}
         {player.all_in && <span className="player-tag all-in-tag">All-in</span>}
+        {player.is_bot && player.stack === 0 && handNumber === undefined && <span className="player-tag">Out of chips</span>}
       </div>
       <div className="player-stack">
         <span>{chips(player.stack)} chips</span>
@@ -102,6 +103,7 @@ function PokerTableView({ state, game, seatActions, result }: {
   const aroundTable = [...players.slice(viewerPosition + 1), ...players.slice(0, viewerPosition + 1)]
   const split = aroundTable.length === 1 ? 0 : Math.ceil(aroundTable.length / 2)
   const actor = game?.players.find(player => player.user_id === game.turn_user_id)
+  const waitingPlayers = game?.waiting_players.filter(player => player.stack > 0) ?? []
   const renderSeat = (player: GamePlayer) => (
     <PlayerSeat key={player.user_id} player={player} viewerId={viewerId} handNumber={game?.number}
       action={seatActions.get(player.user_id)} />
@@ -138,8 +140,8 @@ function PokerTableView({ state, game, seatActions, result }: {
           </div>
         </div>
       </div>
-      {game?.waiting_players.length ? (
-        <p className="waiting-player-note">Waiting for next hand: {game.waiting_players.map(player => player.username).join(', ')}</p>
+      {waitingPlayers.length > 0 ? (
+        <p className="waiting-player-note">Waiting for next hand: {waitingPlayers.map(player => player.username).join(', ')}</p>
       ) : null}
       {result && <TableResult key={result.number} hand={result} viewerId={viewerId} />}
     </section>
@@ -711,7 +713,7 @@ export function GamePage() {
               <span className="eyebrow">RIVR · TEXAS HOLD’EM</span>
               <h1>{state.table.name}</h1>
               <p className="muted">{state.table.small_blind} / {state.table.big_blind} blinds · {state.table.player_count}/{state.table.max_players} players</p>
-              {state.table.bot_count > 0 && <span className="badge">Practice table · {state.table.bot_difficulty} bots</span>}
+              {state.table.bot_count > 0 && <span className="badge">{state.table.bot_difficulty} bots</span>}
             </div>
             <div className="game-header-actions">
               <button type="button" className="button" aria-label="Hints" aria-pressed={showHints} onClick={() => {
@@ -726,11 +728,12 @@ export function GamePage() {
           </header>
           <section className="panel game-leave" aria-label="Leave the table">
             <div>
-              <strong>{state.table.bot_count > 0 ? 'Practice stack' : 'Table stack'} · {chips(state.viewer_seat.stack)} chips</strong>
+              <strong>{state.table.legacy_practice ? 'Legacy practice stack' : 'Table stack'} · {chips(state.viewer_seat.stack)} chips</strong>
               {walletBalance !== undefined && <p>Wallet · {chips(walletBalance)} chips</p>}
+              {state.table.buy_in !== undefined && <p>Table buy-in · {chips(state.table.buy_in)} chips</p>}
               <p className="muted">
-                {state.table.bot_count > 0
-                  ? 'Practice chips are discarded when you leave.'
+                {state.table.legacy_practice
+                  ? 'This table is retiring. Its legacy practice chips are discarded when you leave.'
                   : 'Your remaining table chips return to your wallet when you leave.'}
               </p>
               {leavingAfterHand && (
@@ -766,7 +769,7 @@ export function GamePage() {
                 {rebuy ? (
                   <section className="game-controls" aria-label="Betting controls">
                     <div className="controls-heading"><h2>Out of chips</h2></div>
-                    <p className="field-hint">Buy-in · {chips(rebuy.buy_in)} {rebuy.is_practice ? 'practice chips' : 'chips'}</p>
+                    <p className="field-hint">Buy-in · {chips(rebuy.buy_in)} chips from your wallet</p>
                     {rebuyError && <p className="field-error" role="alert">{rebuyError}</p>}
                     <button type="button" className="button primary full-width" disabled={pending || loading}
                       onClick={() => void buyBackIn()}>Buy Back In</button>

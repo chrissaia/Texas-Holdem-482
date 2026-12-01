@@ -8,7 +8,6 @@ from rest_framework.exceptions import APIException, PermissionDenied
 from profiles.rewards import MAX_BALANCE
 from .models import HandParticipant, PokerHand, PokerTable, SeatCashOut, TableSeat
 from .access import require_table_access
-from .bot_players import is_practice_table
 from .live_updates import queue_game_update
 
 
@@ -89,8 +88,6 @@ def _payload(table, user, seat, cash_out=None):
 def _reserve_buy_in(table, user):
     if user.disclaimer_accepted_at is None:
         raise DisclaimerRequired()
-    if is_practice_table(table):
-        return
     required = max(table.buy_in, table.minimum_balance)
     if user.chip_balance < required:
         raise SeatingConflict(f"You need at least {required:,} chips to join this table.")
@@ -117,7 +114,7 @@ def join_table(table_id, user_id):
         if seat.table_id != table.pk:
             raise SeatingConflict("Leave your current table before joining another.")
         return _payload(table, user, seat)
-    if table.status == PokerTable.Status.CLOSED:
+    if table.status == PokerTable.Status.CLOSED or table.legacy_practice:
         raise SeatingConflict("This table is closed.")
     if table.player_count >= table.max_players:
         raise SeatingConflict("This table is full.")
@@ -138,7 +135,7 @@ def rebuy_table_seat(table_id, user_id, *, seat_id, last_hand_number):
     seat = TableSeat.objects.filter(pk=seat_id, table=table, user=user).first()
     if seat is None:
         raise SeatingConflict("Your seat has changed. Refresh the table before buying back in.")
-    if table.status == PokerTable.Status.CLOSED:
+    if table.status == PokerTable.Status.CLOSED or table.legacy_practice:
         raise SeatingConflict("This table is closed.")
     if seat.stack:
         raise SeatingConflict("Your seat already has chips.")
@@ -194,7 +191,7 @@ def leave_table(table_id, user_id, *, after_hand=False, seat_id=None):
 
 def _release_seat(table, user, seat):
     """Release an eligible seat under the table and account locks."""
-    practice = is_practice_table(table)
+    practice = table.legacy_practice
     if not practice and user.chip_balance + seat.stack > MAX_BALANCE:
         raise SeatingConflict("Your wallet is at its limit. Your table chips remain reserved.")
     if table.player_count < 1:

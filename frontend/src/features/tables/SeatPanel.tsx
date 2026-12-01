@@ -76,9 +76,10 @@ export function SeatPanel({ table, onSync }: {
 
   const error = leaveError || joinError?.message || loadError
   const tableStatus = status?.table_status ?? table.status
-  const practice = table.bot_count > 0
+  const legacyPractice = table.legacy_practice
   const required = Math.max(table.buy_in, table.minimum_balance)
-  const insufficient = !practice && status !== null && status.chip_balance < required
+  const insufficient = status !== null && status.chip_balance < required
+  const closed = tableStatus === 'closed' || legacyPractice
 
   return <section className="seat-panel" aria-label="Your seat">
     <h2>Your seat</h2>
@@ -90,46 +91,43 @@ export function SeatPanel({ table, onSync }: {
       }}>Try again</button>
       : <p role="status">Checking your seat…</p>)}
     {status && <>
-      {!practice && <p>Available wallet: <strong>{status.chip_balance.toLocaleString('en-US')} chips</strong></p>}
+      <p>Available wallet: <strong>{status.chip_balance.toLocaleString('en-US')} chips</strong></p>
       {status.seat ? <>
         <p role="status">
-          You have a seat. Reserved {practice ? 'practice ' : ''}chips:{' '}
+          You have a seat. {legacyPractice ? 'Legacy practice stack' : 'Table stack'}:{' '}
           <strong>{status.seat.stack.toLocaleString('en-US')}</strong>.
-          {practice && ' This stack never enters your wallet.'}
         </p>
         <Link className="button primary" to={`/tables/${table.id}/play`}>Open poker table</Link>
         <button className="button" disabled={pending || !!loadError || !status.can_leave} onClick={() => void leave()}>
-          {practice ? 'Leave practice table' : 'Leave table and return chips'}
+          {legacyPractice ? 'Leave retired practice table' : 'Leave table and return chips'}
         </button>
         {tableStatus === 'playing' && !status.can_leave && <p className="field-hint">Finish or fold your hand before leaving.</p>}
-        {practice && status.can_leave && <p className="field-hint">
-          Leaving discards this practice stack; it never enters your wallet.
+        {legacyPractice && <p className="field-hint">
+          This table is retiring. Its legacy practice chips are discarded when you leave.
         </p>}
-        {!practice && tableStatus === 'playing' && status.can_leave && <p className="field-hint">
+        {!legacyPractice && tableStatus === 'playing' && status.can_leave && <p className="field-hint">
           You can leave now; remaining table chips return to your wallet.
         </p>}
       </> : status.other_table_id ? <p className="notice">
         You already have a seat. <Link to={`/tables/${status.other_table_id}/play`}>Return to your game</Link>
       </p> : <>
-        <p className="field-hint">
-          {practice
-            ? `Joining adds ${table.buy_in.toLocaleString('en-US')} practice chips. They never affect your wallet.`
-            : `Joining reserves ${table.buy_in.toLocaleString('en-US')} chips from your wallet. Leaving the waiting table returns them.`}
-        </p>
-        {insufficient && <p className="notice">
+        {!closed && <p className="field-hint">
+          Joining reserves {table.buy_in.toLocaleString('en-US')} chips from your wallet. Leaving returns your remaining stack.
+        </p>}
+        {!closed && insufficient && <p className="notice">
           You need at least {required.toLocaleString('en-US')} chips to join. <Link to="/rewards">Get chips</Link>
         </p>}
         <button className="button primary"
-          disabled={pending || !!loadError || insufficient || tableStatus === 'closed' || status.player_count >= table.max_players}
+          disabled={pending || !!loadError || insufficient || closed || status.player_count >= table.max_players}
           onClick={() => {
             setLeaveError('')
             void join(table.id)
           }}>
-          Join &amp; Play · {table.buy_in.toLocaleString('en-US')} {practice ? 'practice chips' : 'chips'}
+          Join &amp; Play · {table.buy_in.toLocaleString('en-US')} chips
         </button>
         {!status.disclaimer_accepted && <p className="field-hint">You’ll be asked to accept the play-money disclaimer before joining.</p>}
-        {tableStatus === 'playing' && <p className="field-hint">You can join now; you will be dealt into the next hand.</p>}
-        {tableStatus === 'closed' && <p className="field-hint">This table is not accepting players right now.</p>}
+        {!closed && tableStatus === 'playing' && <p className="field-hint">You can join now and be dealt into the next hand.</p>}
+        {closed && <p className="field-hint">This table is closed to new players.</p>}
         {status.player_count >= table.max_players && <p className="field-hint">This table is full.</p>}
       </>}
     </>}

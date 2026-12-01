@@ -40,10 +40,11 @@ class TableSerializer(serializers.ModelSerializer):
             "id", "name", "host", "is_public", "max_players", "buy_in",
             "minimum_balance", "small_blind", "big_blind", "bot_count",
             "bot_difficulty", "player_count",
-            "status", "created_at", "last_activity_at",
+            "status", "created_at", "last_activity_at", "legacy_practice",
         )
         read_only_fields = (
             "id", "host", "is_public", "player_count", "status", "created_at", "last_activity_at",
+            "legacy_practice",
         )
 
     def get_host(self, obj):

@@ -42,6 +42,7 @@ class PokerTable(models.Model):
     bot_difficulty = models.CharField(max_length=8, default="medium", choices=[
         (difficulty, difficulty.title()) for difficulty in BOT_DIFFICULTIES
     ])
+    legacy_practice = models.BooleanField(default=False, editable=False)
     player_count = models.PositiveSmallIntegerField(default=0, editable=False)
     status = models.CharField(max_length=10, choices=Status.choices, default=Status.WAITING)
     created_at = models.DateTimeField(default=timezone.now, editable=False)
@@ -114,6 +115,26 @@ class TableSeat(models.Model):
             models.CheckConstraint(condition=Q(stack__lte=9_007_199_254_740_991),
                                    name="seat_stack_safe_integer"),
         ]
+
+
+class BotChipPool(models.Model):
+    """The shared reserve backing initial bot stacks."""
+
+    id = models.PositiveSmallIntegerField(primary_key=True, default=1, editable=False)
+    balance = models.PositiveBigIntegerField()
+
+    class Meta:
+        constraints = [models.CheckConstraint(condition=Q(id=1), name="one_bot_chip_pool")]
+
+
+class BotTableFunding(models.Model):
+    """Keep the funding receipt even after the table is deleted."""
+
+    table_id = models.PositiveBigIntegerField(primary_key=True)
+    chips_funded = models.PositiveBigIntegerField()
+    funded_at = models.DateTimeField(default=timezone.now)
+    chips_returned = models.PositiveBigIntegerField(null=True)
+    returned_at = models.DateTimeField(null=True)
 
 
 class SeatCashOut(models.Model):

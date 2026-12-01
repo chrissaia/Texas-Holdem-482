@@ -7,7 +7,7 @@ import random
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.db import transaction
-from django.db.models import F, Q, Sum
+from django.db.models import Q, Sum
 from django.http import Http404
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
@@ -98,7 +98,7 @@ def _contribute(hand, participant, amount, kind):
 
 def start_hand_if_ready(table):
     """Start a hand immediately when a waiting table has two funded seats."""
-    if table.status == PokerTable.Status.CLOSED:
+    if table.status == PokerTable.Status.CLOSED or table.legacy_practice:
         return None
     if PokerHand.objects.filter(table=table, status=PokerHand.Status.ACTIVE).exists():
         return None
@@ -112,9 +112,6 @@ def start_hand_if_ready(table):
         table.status = PokerTable.Status.WAITING
         table.save(update_fields=["status"])
         return None
-    TableSeat.objects.filter(
-        table=table, user__is_bot=True, stack=0
-    ).update(stack=F("buy_in"))
     eligible = list(
         available_seats.filter(stack__gt=0).filter(Q(user__is_active=True) | Q(user__is_bot=True))
         .select_related("user")
@@ -320,7 +317,7 @@ def _finish_hand(hand, table, players, now, showdown):
     table.save(update_fields=["status"])
 
     starting_stacks = [player.starting_stack for player in players]
-    practice = table.bot_count > 0 or any(player.user.is_bot for player in players)
+    has_bots = table.bot_count > 0 or any(player.user.is_bot for player in players)
     for player in players:
         facts = {
             "hole_cards": player.hole_cards,
@@ -336,7 +333,7 @@ def _finish_hand(hand, table, players, now, showdown):
         if showdown and not player.folded:
             facts["showdown"] = True
             facts["category"] = CATEGORY_CODES[player.hand_category]
-        if not practice and not player.user.is_bot:
+        if not has_bots:
             record_event(player.user_id, "hand", str(hand.pk), outcome=player_outcome, facts=facts)
     settle_pending_cash_outs(table)
 
@@ -654,11 +651,13 @@ def _game_payload(table, viewer_id, *, include_cash_out=False,
         }
     leaving = pending_cash_outs(table).filter(pk=viewer.pk).exists()
     rebuy = None
-    if viewer.stack == 0 and me is None and not leaving and table.status != PokerTable.Status.CLOSED:
+    if (
+        viewer.stack == 0 and me is None and not leaving
+        and table.status != PokerTable.Status.CLOSED and not table.legacy_practice
+    ):
         rebuy = {
             "buy_in": table.buy_in,
             "last_hand_number": last.hand_number if last else None,
-            "is_practice": table.bot_count > 0 or any(seat.user.is_bot for seat in seats),
         }
     state = {
         "viewer_id": viewer_id,
@@ -675,6 +674,8 @@ def _game_payload(table, viewer_id, *, include_cash_out=False,
             "is_public": table.is_public,
             "status": table.status,
             "bot_count": table.bot_count,
+            "buy_in": table.buy_in,
+            "legacy_practice": table.legacy_practice,
             "bot_difficulty": table.bot_difficulty,
             "max_players": table.max_players,
             "player_count": table.player_count,

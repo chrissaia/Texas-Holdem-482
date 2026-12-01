@@ -200,7 +200,7 @@
 }
 
 .table-status.playing,
-.table-status.practice {
+.table-status.bots {
   background: var(--accent-soft);
   color: var(--cyan);
 }

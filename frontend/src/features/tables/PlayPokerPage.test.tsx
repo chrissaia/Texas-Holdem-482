@@ -380,10 +380,10 @@ test('the confirmed buy-in updates the visible wallet while the profile refresh 
 })
 
 test.each([
-  { chips: 1400, practice: false, viewerId: host.id },
-  { chips: 600, practice: false, viewerId: undefined },
-  { chips: 0, practice: true, viewerId: undefined },
-])('leaving a waiting game confirms $chips wallet chips (practice: $practice)', async ({ chips, practice, viewerId }) => {
+  { chips: 1400, botCount: 3, practice: false, viewerId: host.id },
+  { chips: 600, botCount: 0, practice: false, viewerId: undefined },
+  { chips: 0, botCount: 3, practice: true, viewerId: undefined },
+])('leaving a waiting game with $botCount bots confirms $chips wallet chips', async ({ chips, botCount, practice, viewerId }) => {
   let wallet = 1500
   let left = false
   let finishProfile: ((response: Response) => void) | undefined
@@ -394,7 +394,7 @@ test.each([
   })
   const fetch = setup(url => url.pathname.endsWith('/game/')
     ? respond({
-      ...game, table: { ...game.table, bot_count: practice ? 3 : 0 },
+      ...game, table: { ...game.table, bot_count: botCount, legacy_practice: practice },
       viewer_seat: { ...game.viewer_seat, stack: practice ? 1400 : chips },
     })
     : respond(results()), '/tables/12/play', {
@@ -412,7 +412,7 @@ test.each([
   await screen.findByRole('link', { name: '1,500 virtual chips' })
   fireEvent.click(await screen.findByRole('button', { name: 'Leave Table' }))
   expect(await screen.findByText(practice
-    ? 'Left practice table. Practice chips were discarded.'
+    ? 'Left retired practice table. Legacy practice chips were discarded.'
     : `Cashed out ${chips.toLocaleString('en-US')} chips.`)).toBeVisible()
   expect(screen.getByText(`${practice ? 'Wallet balance' : 'Wallet after cash-out'}: ${wallet.toLocaleString('en-US')} chips.`)).toBeVisible()
   expect(screen.getByRole('heading', { name: 'Play Poker' })).toBeVisible()
@@ -535,9 +535,9 @@ test('bot tables are labeled and the working lobby filter adds its query', async
     respond(results(url.searchParams.get('bot_tables') === 'true' ? [botTable] : [blue])),
   )
   await screen.findByRole('link', { name: 'Blue Hour' })
-  expect(screen.queryByText('Practice chips')).not.toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: 'Bot tables' }))
   expect(await screen.findByText('2 bots · hard')).toBeVisible()
+  expect(screen.queryByText('Practice chips')).not.toBeInTheDocument()
   await waitFor(() => {
     const request = listCalls(fetch).at(-1)?.[0]
     expect(new URL(request!, 'http://local').searchParams.get('bot_tables')).toBe('true')

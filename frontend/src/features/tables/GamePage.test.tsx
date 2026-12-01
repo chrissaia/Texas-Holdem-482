@@ -145,7 +145,7 @@ function renderGame(profile: Partial<ProfileState> = {}) {
 }
 
 test('Buy Back In uses the offered buy-in and immediately updates the wallet and stack', async () => {
-  const offer = { buy_in: 100, last_hand_number: 4, is_practice: false }
+  const offer = { buy_in: 100, last_hand_number: 4 }
   const busted = {
     ...state, game: null, table: { ...state.table, bot_count: 0 },
     viewer_seat: { ...state.viewer_seat, stack: 0, rebuy: offer },
@@ -161,7 +161,7 @@ test('Buy Back In uses the offered buy-in and immediately updates the wallet and
   renderGame({ syncWallet, walletBalance: 600 })
 
   const controls = within(await screen.findByRole('region', { name: 'Betting controls' }))
-  expect(controls.getByText('Buy-in · 100 chips')).toBeVisible()
+  expect(controls.getByText('Buy-in · 100 chips from your wallet')).toBeVisible()
   fireEvent.click(controls.getByRole('button', { name: 'Buy Back In' }))
 
   expect(await screen.findByText('Table stack · 100 chips')).toBeVisible()
@@ -178,7 +178,7 @@ test('Buy Back In displays a buy-in rejection under the betting controls', async
     ...state, game: null, table: { ...state.table, bot_count: 0 },
     viewer_seat: {
       ...state.viewer_seat, stack: 0,
-      rebuy: { buy_in: 100, last_hand_number: null, is_practice: false },
+      rebuy: { buy_in: 100, last_hand_number: null },
     },
   }
   vi.stubGlobal('fetch', vi.fn((path: string) => Promise.resolve(path.endsWith('/seat/rebuy/')
@@ -209,11 +209,11 @@ test('settled hands update the stack and refresh the wallet once despite repeate
   await screen.findByText('Live updates on')
 
   await act(async () => sockets[0].notify())
-  expect(await screen.findByText('Practice stack · 230 chips')).toBeVisible()
+  expect(await screen.findByText('Table stack · 230 chips')).toBeVisible()
   await act(async () => sockets[0].notify())
   await act(async () => sockets[0].notify())
   expect(fetch).toHaveBeenCalledTimes(4)
-  expect(screen.getByText('Practice stack · 230 chips')).toBeVisible()
+  expect(screen.getByText('Table stack · 230 chips')).toBeVisible()
   expect(refresh).toHaveBeenCalledTimes(1)
 })
 

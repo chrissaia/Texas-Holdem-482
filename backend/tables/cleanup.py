@@ -11,6 +11,7 @@ from django.db.models import Exists, OuterRef
 from django.db.models.deletion import ProtectedError, RestrictedError
 from django.utils import timezone
 
+from .bot_players import return_bot_chips
 from .models import PokerHand, PokerTable, SeatCashOut, TableInvitation, TableSeat
 
 
@@ -80,6 +81,7 @@ def _retire_inactive_table(table, cutoff, actor=None):
             with transaction.atomic():
                 if actor is not None:
                     _audit(actor, table, DELETION, cutoff)
+                return_bot_chips(table)
                 for seat in seats:
                     bot = seat.user
                     seat.delete()
@@ -91,6 +93,7 @@ def _retire_inactive_table(table, cutoff, actor=None):
 
     if table.status == PokerTable.Status.CLOSED:
         return Outcome.SKIPPED
+    return_bot_chips(table)
     table.status = PokerTable.Status.CLOSED
     table.save(update_fields=["status"])
     if actor is not None:

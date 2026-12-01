@@ -21,7 +21,7 @@ from rest_framework.test import APIClient
 from messaging.models import TableMessage
 from tables.bot_players import create_bot_seats
 from tables.cleanup import cleanup_tables, sweep_inactive_tables
-from tables.models import PokerHand, PokerTable, SeatCashOut, TableInvitation, TableSeat
+from tables.models import BotTableFunding, PokerHand, PokerTable, SeatCashOut, TableInvitation, TableSeat
 from tables.seating import join_table, leave_table
 
 pytestmark = pytest.mark.django_db
@@ -540,7 +540,7 @@ def test_confirmation_form_retains_selection_and_does_not_delete_unselected(
 
 
 @pytest.mark.django_db(transaction=True)
-def test_cleanup_command_removes_stale_tables_without_lobby_traffic(settings, table_factory):
+def test_cleanup_command_removes_stale_tables_without_lobby_traffic(settings, table_factory, bot_chip_pool):
     settings.TABLE_CLEANUP_INACTIVITY_MINUTES = 5
     inactive = table_factory()
     practice = table_factory(bot_count=2)
@@ -555,6 +555,11 @@ def test_cleanup_command_removes_stale_tables_without_lobby_traffic(settings, ta
     assert "Deleted 3 inactive table(s)." in output.getvalue()
     assert set(PokerTable.objects.values_list("pk", flat=True)) == {fresh.pk, closed.pk}
     assert not get_user_model().objects.filter(pk__in=bot_ids).exists()
+    funding = BotTableFunding.objects.get(table_id=practice.pk)
+    assert funding.chips_returned == funding.chips_funded == 2000
+    initial_balance = bot_chip_pool.balance
+    bot_chip_pool.refresh_from_db()
+    assert bot_chip_pool.balance == initial_balance
     assert not LogEntry.objects.exists()
     assert not sweep_inactive_tables().deleted_ids
 
@@ -631,7 +636,7 @@ def test_scheduled_cleanup_preserves_disconnected_seats_and_in_progress_chips(
 
 
 def test_scheduled_cleanup_archives_settled_hands_and_cash_out_receipts(
-    table_factory, registered_user,
+    table_factory, registered_user, bot_chip_pool,
 ):
     history = table_factory(bot_count=1)
     create_bot_seats(history)
@@ -654,7 +659,8 @@ def test_scheduled_cleanup_archives_settled_hands_and_cash_out_receipts(
     assert result.archived_ids == (history.pk, cashed_out.pk)
     assert not result.deleted_ids
     assert PokerHand.objects.filter(pk=hand.pk, dealer_user=bot_seat.user, pot=200).exists()
-    assert TableSeat.objects.filter(pk=bot_seat.pk).exists()
+    assert TableSeat.objects.get(pk=bot_seat.pk).stack == 0
+    assert BotTableFunding.objects.get(table_id=history.pk).chips_returned == 1000
     assert SeatCashOut.objects.get(pk=seat_id).chips_returned == 1000
     assert leave_table(cashed_out.pk, registered_user.pk, seat_id=seat_id)["chip_balance"] == 1500
     assert PokerTable.objects.filter(status=PokerTable.Status.CLOSED).count() == 2
@@ -694,7 +700,7 @@ def test_scheduled_cleanup_preserves_private_invitations_and_access(table_factor
     assert sweep_inactive_tables().deleted_ids == (table.pk,)
 
 
-def test_archive_fallback_preserves_rows_when_a_protected_relationship_blocks_deletion(table_factory):
+def test_archive_fallback_preserves_rows_when_a_protected_relationship_blocks_deletion(table_factory, bot_chip_pool):
     table = table_factory(bot_count=2)
     create_bot_seats(table)
     bots = list(table.seats.order_by("user_id").values_list("user_id", flat=True))
@@ -708,6 +714,11 @@ def test_archive_fallback_preserves_rows_when_a_protected_relationship_blocks_de
     assert PokerTable.objects.filter(pk=related.pk).exists()
     assert list(table.seats.order_by("user_id").values_list("user_id", flat=True)) == bots
     assert get_user_model().objects.filter(pk__in=bots).count() == 2
+    assert not table.seats.filter(stack__gt=0).exists()
+    assert BotTableFunding.objects.get(table_id=table.pk).chips_returned == 2000
+    initial_balance = bot_chip_pool.balance
+    bot_chip_pool.refresh_from_db()
+    assert bot_chip_pool.balance == initial_balance
 
 
 @pytest.mark.django_db(transaction=True)

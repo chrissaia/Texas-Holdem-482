@@ -194,7 +194,7 @@ test('small blind and available bot seats stay synchronized with the setup', asy
   fireEvent.change(opponents, { target: { value: '5' } })
   fireEvent.change(screen.getByLabelText('Table size'), { target: { value: '2' } })
   expect(opponents).toHaveDisplayValue('1 bot')
-  expect(screen.getByLabelText('Buy-in (practice chips)')).toBeVisible()
+  expect(screen.getByLabelText('Buy-in (chips)')).toBeVisible()
   openAdvanced()
   fireEvent.change(screen.getByLabelText('Bot difficulty'), { target: { value: 'hard' } })
   await submit()

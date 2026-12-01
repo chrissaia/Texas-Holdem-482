@@ -53,7 +53,7 @@ function PublicGames({ accountId }: { accountId?: number | null }) {
   const state = response?.key === requestKey ? response : null
   const data = state?.data
   const available = queryParams.get('available_seats') === 'true'
-  const practice = queryParams.get('bot_tables') === 'true'
+  const botTablesOnly = queryParams.get('bot_tables') === 'true'
   const search = params.get('search') || ''
   const filterCount = advancedFilters.filter(field => params.has(field)).length
   const refresh = () => setAttempt(value => value + 1)
@@ -94,7 +94,7 @@ function PublicGames({ accountId }: { accountId?: number | null }) {
       {cashOut && accountId === cashOut.viewer_id && (
         <p className="notice success-notice" role="status">
           <strong>{cashOut.cash_out.is_practice
-            ? 'Left practice table. Practice chips were discarded.'
+            ? 'Left retired practice table. Legacy practice chips were discarded.'
             : `Cashed out ${format(cashOut.cash_out.chips)} chips.`}</strong>
           {' '}{cashOut.cash_out.is_practice ? 'Wallet balance' : 'Wallet after cash-out'}: {format(cashOut.chip_balance)} chips.
         </p>
@@ -128,8 +128,8 @@ function PublicGames({ accountId }: { accountId?: number | null }) {
         <div className="lobby-toggles">
           <button className="button" type="button" aria-pressed={available}
             onClick={() => updateFilter('available_seats', available ? 'false' : 'true')}>Available seats</button>
-          <button className="button" type="button" aria-pressed={practice}
-            onClick={() => updateFilter('bot_tables', practice ? '' : 'true')}>Bot tables</button>
+          <button className="button" type="button" aria-pressed={botTablesOnly}
+            onClick={() => updateFilter('bot_tables', botTablesOnly ? '' : 'true')}>Bot tables</button>
           <button className="text-button lobby-refresh" type="button" disabled={!state} onClick={refresh}>Refresh tables</button>
         </div>
         <details className="lobby-filters" open={state?.error ? true : undefined}>

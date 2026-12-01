@@ -37,7 +37,7 @@ class TableListCreateView(ListCreateAPIView):
         params = TableListQuerySerializer(data=self.request.query_params)
         params.is_valid(raise_exception=True)
         filters = params.validated_data
-        tables = PokerTable.objects.filter(is_public=True).exclude(status="closed")
+        tables = PokerTable.objects.filter(is_public=True, legacy_practice=False).exclude(status="closed")
         # These totals describe the whole public lobby, independent of filters/pages.
         self.lobby_totals = tables.aggregate(
             total_tables=Count("pk"), total_players=Coalesce(Sum("player_count"), 0)

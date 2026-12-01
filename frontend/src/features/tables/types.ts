@@ -25,6 +25,7 @@ export type PokerTable = TableInput & {
   host: Host
   is_public: boolean
   player_count: number
+  legacy_practice?: boolean
   status: 'waiting' | 'playing' | 'closed'
   created_at: string
   last_activity_at: string
@@ -140,7 +141,7 @@ export type GameState = {
     stack: number
     can_leave: boolean
     leave_after_hand: boolean
-    rebuy?: { buy_in: number; last_hand_number: number | null; is_practice: boolean } | null
+    rebuy?: { buy_in: number; last_hand_number: number | null } | null
   }
   table: {
     id: number
@@ -149,6 +150,8 @@ export type GameState = {
     status: PokerTable['status']
     bot_count: number
     bot_difficulty: PokerTable['bot_difficulty']
+    buy_in?: number
+    legacy_practice?: boolean
     max_players: number
     player_count: number
     small_blind: number

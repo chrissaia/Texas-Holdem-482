@@ -39,7 +39,8 @@ For native development, activate the backend virtual environment and run
 ## Eligibility and history
 
 - Scheduled cleanup considers inactive waiting tables, including private tables
-  without invitations and practice tables with only bot seats.
+  without invitations and tables with only bot seats. Remaining funded bot
+  stacks return to the shared reserve when the table retires.
 - Human seats, active hands, pending cash-outs, and issued invitations block
   cleanup. Disconnected players keep their reserved stacks under the existing
   turn-timeout and sit-out policy.

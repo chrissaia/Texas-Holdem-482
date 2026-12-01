@@ -34,7 +34,7 @@ export function LobbyTableList({ tables, label, joining }: {
                 <small>Hosted by {table.host.username}</small>
                 <span className="lobby-table-tags">
                   <span className={`table-status ${table.status}`}>{table.status === 'playing' ? 'Playing' : 'Waiting'}</span>
-                  {table.bot_count > 0 && <span className="table-status practice">
+                    {table.bot_count > 0 && <span className="table-status bots">
                     {table.bot_count} {table.bot_count === 1 ? 'bot' : 'bots'} · {table.bot_difficulty}
                   </span>}
                 </span>
@@ -46,8 +46,7 @@ export function LobbyTableList({ tables, label, joining }: {
               <td role="cell">
                 <span className="lobby-cell-label" aria-hidden="true">Buy-in</span>
                 <strong className="numeric">{format(table.buy_in)}</strong>
-                {table.bot_count > 0 ? <small>Practice chips</small> :
-                  table.minimum_balance > table.buy_in && <small>Min. balance {format(table.minimum_balance)}</small>}
+                  {table.minimum_balance > table.buy_in && <small>Min. balance {format(table.minimum_balance)}</small>}
               </td>
               <td role="cell">
                 <span className="lobby-cell-label" aria-hidden="true">Seats</span>

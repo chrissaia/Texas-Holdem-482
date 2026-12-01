@@ -118,7 +118,7 @@ def test_rebuy_funds_same_busted_seat_once_and_rejects_stale_hand(
     TableSeat.objects.filter(pk=seat_id).update(stack=0, is_sitting_out=True)
     game = reverse("tables:game", args=[table.pk])
     assert registered_client.get(game).data["viewer_seat"]["rebuy"] == {
-        "buy_in": table.buy_in, "last_hand_number": None, "is_practice": False,
+        "buy_in": table.buy_in, "last_hand_number": None,
     }
     endpoint = reverse("tables:seat-rebuy", args=[table.pk])
     request = {"seat_id": seat_id, "last_hand_number": None}
