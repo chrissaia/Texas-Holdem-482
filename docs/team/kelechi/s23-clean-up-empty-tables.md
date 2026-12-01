@@ -22,7 +22,7 @@ by default. Check it with `docker compose logs -f cleanup-worker`. The worker
 checks every 30 seconds, even with no active browsers. The lobby reflects
 retired tables on its next fetch.
 
-The default inactivity threshold is five minutes. To change it, set
+The default inactivity threshold is three minutes. To change it, set
 `TABLE_CLEANUP_INACTIVITY_MINUTES` to a positive whole number in the root
 `.env`, then run `docker compose up -d --force-recreate backend cleanup-worker`.
 A table exactly at the cutoff can be retired on a later sweep.

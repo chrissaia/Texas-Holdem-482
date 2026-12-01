@@ -107,7 +107,7 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 # S23 cleanup uses server-controlled activity, never a browser timestamp.
 TABLE_CLEANUP_INACTIVITY_MINUTES = int(
-    os.environ.get("TABLE_CLEANUP_INACTIVITY_MINUTES", "5")
+    os.environ.get("TABLE_CLEANUP_INACTIVITY_MINUTES", "3")
 )
 POKER_BOT_TURN_DELAY_SECONDS = float(
     os.environ.get("POKER_BOT_TURN_DELAY_SECONDS", "3.0")

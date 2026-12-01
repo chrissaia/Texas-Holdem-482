@@ -587,17 +587,17 @@ def test_cleanup_worker_repeats_the_sweep_without_requests(table_factory, monkey
 
 
 def test_scheduled_cutoff_uses_configured_minutes_and_ignores_reads(settings, table_factory):
-    settings.TABLE_CLEANUP_INACTIVITY_MINUTES = 5
+    settings.TABLE_CLEANUP_INACTIVITY_MINUTES = 3
     now = timezone.now()
-    boundary = table_factory(last_activity_at=now - timedelta(minutes=5))
-    unused = table_factory(last_activity_at=now - timedelta(minutes=6))
+    boundary = table_factory(last_activity_at=now - timedelta(minutes=3))
+    unused = table_factory(last_activity_at=now - timedelta(minutes=4))
     api = APIClient()
     assert api.get(reverse("tables:detail", args=[unused.pk])).status_code == 200
     assert api.get(reverse("tables:create")).data["count"] == 2
 
-    settings.TABLE_CLEANUP_INACTIVITY_MINUTES = 7
-    assert sweep_inactive_tables(now=now).deleted_ids == ()
     settings.TABLE_CLEANUP_INACTIVITY_MINUTES = 5
+    assert sweep_inactive_tables(now=now).deleted_ids == ()
+    settings.TABLE_CLEANUP_INACTIVITY_MINUTES = 3
     assert sweep_inactive_tables(now=now).deleted_ids == (unused.pk,)
     assert PokerTable.objects.filter(pk=boundary.pk).exists()
 

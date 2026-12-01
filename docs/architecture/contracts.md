@@ -98,7 +98,7 @@ without table-delete permission cannot invoke the cleanup service.
 
 The `cleanup-worker` service runs `python manage.py cleanup_poker_tables` every
 30 seconds. The inactivity threshold is `TABLE_CLEANUP_INACTIVITY_MINUTES`
-and defaults to five minutes. Scheduled cleanup considers waiting public or
+and defaults to three minutes. Scheduled cleanup considers waiting public or
 private tables strictly older than the cutoff. The manual action still works
 only on selected public tables.
 

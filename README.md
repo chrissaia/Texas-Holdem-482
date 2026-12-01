@@ -66,7 +66,7 @@ After frontend dependency changes, run `docker compose exec frontend npm ci`; th
 ## Automatic table cleanup
 
 Compose starts the `cleanup-worker` service with the rest of the stack. It sweeps
-every 30 seconds and retires eligible tables after five minutes without activity.
+every 30 seconds and retires eligible tables after three minutes without activity.
 Set `TABLE_CLEANUP_INACTIVITY_MINUTES` to a positive whole number in your local
 `.env` to override the threshold, then recreate the backend and cleanup worker
 so both scheduled and admin cleanup use the new value.
