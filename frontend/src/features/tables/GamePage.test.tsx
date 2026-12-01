@@ -544,11 +544,16 @@ test('an expired client countdown only refreshes state while the server owns the
   expect(fetch.mock.calls.every(([path, options]) => path === '/api/tables/1/game/' && !options?.method)).toBe(true)
 })
 
-test.each([true, false])('shows a fresh hand result across the table and reveals only showdown cards (%s)', async showdown => {
+test.each([
+  { finish: 'showdown', showdown: true, riverDealt: true },
+  { finish: 'river fold', showdown: false, riverDealt: true },
+  { finish: 'early fold', showdown: false, riverDealt: false },
+])('shows only revealed cards and any river after a $finish', async ({ showdown, riverDealt }) => {
   const updated = {
     ...state,
+    game: { ...state.game, number: 5, board: [] },
     last_hand: {
-      number: 4, pot: 120, board: [],
+      number: 4, pot: 120, board: riverDealt ? ['2s', '3h', '4d', '5h', '8c'] : [],
       winners: [{ user_id: 20, username: 'Bot Charlie', amount: 120, hand: showdown ? 'A pair' : null }],
       showdown: showdown ? [{ user_id: 20, username: 'Bot Charlie', hole_cards: ['Qs', 'Qh'] }] : [],
     },
@@ -571,14 +576,35 @@ test.each([true, false])('shows a fresh hand result across the table and reveals
   } else {
     expect(result.queryByRole('group', { name: /showdown cards/ })).not.toBeInTheDocument()
   }
+  if (riverDealt) {
+    expect(within(result.getByRole('group', { name: 'River card' })).getByLabelText('8 of clubs')).toBeVisible()
+  } else {
+    expect(result.queryByRole('group', { name: 'River card' })).not.toBeInTheDocument()
+  }
 })
 
-test('shows the previous result in history without replaying it when opening a table', async () => {
+test('keeps each revealed winner and the river in the previous result without replaying it', async () => {
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response({
     ...state,
-    last_hand: { number: 3, pot: 15, board: [], winners: [], showdown: [] },
+    last_hand: {
+      number: 3, pot: 120, board: ['Ah', 'Ad', 'Ks', 'Kc', 'Qc'],
+      winners: [
+        { user_id: 10, username: 'Player One', amount: 60, hand: 'Two Pair' },
+        { user_id: 20, username: 'Bot Charlie', amount: 60, hand: 'Two Pair' },
+      ],
+      showdown: [
+        { user_id: 10, username: 'Player One', hole_cards: ['2d', '3d'] },
+        { user_id: 20, username: 'Bot Charlie', hole_cards: ['4s', '5s'] },
+        { user_id: 30, username: 'Player Three', hole_cards: ['6d', '7d'] },
+      ],
+    },
   })))
   renderGame()
-  expect(await screen.findByRole('heading', { name: 'Hand #3 result' })).toBeVisible()
+  const result = within(await screen.findByRole('region', { name: 'Hand #3 result' }))
+  expect(within(result.getByRole('group', { name: 'Your showdown cards' })).getByLabelText('2 of diamonds')).toBeVisible()
+  expect(within(result.getByRole('group', { name: "Bot Charlie's showdown cards" })).getByLabelText('4 of spades')).toBeVisible()
+  expect(result.queryByRole('group', { name: "Player Three's showdown cards" })).not.toBeInTheDocument()
+  const board = within(result.getByRole('group', { name: 'Completed hand board' }))
+  expect(within(board.getByRole('group', { name: 'River card' })).getByLabelText('Q of clubs')).toBeVisible()
   expect(screen.queryByRole('status', { name: 'Hand 3 result on the table' })).not.toBeInTheDocument()
 })

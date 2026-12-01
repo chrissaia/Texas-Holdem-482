@@ -87,10 +87,12 @@
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
+  align-items: flex-end;
   gap: 10px 16px;
   max-width: 100%;
 }
-.showdown-player {
+.showdown-player,
+.completed-river {
   display: grid;
   justify-items: center;
   gap: 5px;
@@ -99,20 +101,36 @@
   font-size: 12px;
   overflow-wrap: anywhere;
 }
-.showdown-pair {
+.showdown-pair,
+.completed-board {
   display: flex;
   gap: 4px;
 }
-.showdown-pair .game-card {
+.completed-board {
+  align-items: flex-end;
+}
+.completed-river {
+  padding-inline-start: 8px;
+  border-inline-start: 1px solid currentColor;
+  font-weight: 700;
+}
+.showdown-winner,
+.table-result-overlay .completed-river {
+  color: #f0ce78;
+}
+.table-result-overlay .showdown-pair .game-card,
+.table-result-overlay .completed-river .game-card {
   width: clamp(29px, 6vw, 50px);
   height: clamp(40px, 8vw, 70px);
+}
+.tossed-cards .game-card {
   --toss-x: -60px;
   --toss-rotation: -26deg;
   --land-rotation: -8deg;
   transform: rotate(var(--land-rotation));
   animation: showdown-card-toss 430ms cubic-bezier(0.2, 0.75, 0.26, 1) both;
 }
-.showdown-pair .game-card + .game-card {
+.tossed-cards .game-card + .game-card {
   --toss-x: 45px;
   --toss-rotation: 24deg;
   --land-rotation: 6deg;
@@ -125,8 +143,11 @@
   background: rgba(5, 19, 24, 0.82);
   animation: table-result-in 240ms ease-out both;
 }
-.showdown-cards + .table-result-summary {
+.showdown-cards:has(.tossed-cards) + .table-result-summary {
   animation-delay: 330ms;
+}
+.showdown-cards:has(.tossed-cards) .completed-river {
+  animation: table-result-in 220ms 330ms ease-out both;
 }
 .table-result-summary p {
   margin: 0 0 6px;
@@ -578,6 +599,16 @@
   gap: 10px 14px;
   border-color: color-mix(in srgb, var(--green) 40%, var(--border));
 }
+.hand-result .showdown-cards {
+  justify-content: flex-start;
+}
+.hand-result .showdown-player,
+.hand-result .completed-river {
+  color: var(--text);
+}
+.hand-result .showdown-winner {
+  color: var(--green);
+}
 .last-winners {
   display: flex;
   flex-direction: column;
@@ -599,9 +630,6 @@
 }
 .small-cards .game-card > span:last-child {
   font-size: 13px;
-}
-.community-cards.small-cards {
-  min-height: 0;
 }
 .game-history {
   min-width: 0;
@@ -806,7 +834,8 @@
 @media (prefers-reduced-motion: reduce) {
   .table-result-overlay,
   .table-result-summary,
-  .showdown-pair .game-card { animation: none; }
+  .tossed-cards .game-card,
+  .showdown-cards:has(.tossed-cards) .completed-river { animation: none; }
   .game-player { transition: none; }
   .seat-action { animation: none; }
 }

@@ -199,22 +199,57 @@ function Winners({ hand, viewerId }: { hand: HandResultSummary; viewerId: number
   )
 }
 
+function CompletedHandCards({ hand, viewerId, showBoard = false }: {
+  hand: HandResultSummary
+  viewerId: number
+  showBoard?: boolean
+}) {
+  const winners = new Set(hand.winners.map(winner => winner.user_id))
+  const revealed = (hand.showdown ?? [])
+    .filter(player => winners.has(player.user_id) || (!showBoard && player.user_id !== viewerId))
+    .sort((left, right) => Number(winners.has(right.user_id)) - Number(winners.has(left.user_id)))
+  const river = hand.board[4]
+  const riverCard = river && (
+    <div className="completed-river" role="group" aria-label="River card">
+      <span>River</span>
+      <PlayingCard code={river} />
+    </div>
+  )
+
+  if (!revealed.length && !(showBoard ? hand.board.length : river)) return null
+
+  return (
+    <div className={`showdown-cards${showBoard ? ' small-cards' : ''}`}>
+      {revealed.map(player => {
+        const isViewer = player.user_id === viewerId
+        const isWinner = winners.has(player.user_id)
+        return (
+          <div className="showdown-player" key={player.user_id}>
+            <strong>
+              {isViewer ? 'You' : player.username}
+              {isWinner && <span className="showdown-winner"> · Winner</span>}
+            </strong>
+            <div className={`showdown-pair${!showBoard && !isViewer ? ' tossed-cards' : ''}`}
+              role="group" aria-label={isViewer ? 'Your showdown cards' : `${player.username}'s showdown cards`}>
+              {player.hole_cards.map(card => <PlayingCard key={card} code={card} />)}
+            </div>
+          </div>
+        )
+      })}
+      {showBoard && hand.board.length > 0 ? (
+        <div className="completed-board" role="group" aria-label="Completed hand board">
+          {hand.board.slice(0, 4).map(card => <PlayingCard key={card} code={card} />)}
+          {riverCard}
+        </div>
+      ) : riverCard}
+    </div>
+  )
+}
+
 function TableResult({ hand, viewerId }: { hand: HandResultSummary; viewerId: number }) {
-  const opponents = hand.showdown?.filter(player => player.user_id !== viewerId) ?? []
   return (
     <div className="table-result-overlay" role="status" aria-label={`Hand ${hand.number} result on the table`}>
-      {opponents.length > 0 && (
-        <div className="showdown-cards">
-          {opponents.map(player => (
-            <div className="showdown-player" key={player.user_id}>
-              <strong>{player.username}</strong>
-              <div className="showdown-pair" role="group" aria-label={`${player.username}'s showdown cards`}>
-                {player.hole_cards.map(card => <PlayingCard key={card} code={card} />)}
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
+      <CompletedHandCards hand={hand} viewerId={viewerId} />
       <div className="table-result-summary">
         <p className="eyebrow">{hand.showdown?.length ? 'Showdown' : 'Hand complete'} · Hand {hand.number}</p>
         <Winners hand={hand} viewerId={viewerId} />
@@ -230,9 +265,7 @@ function HandResult({ hand, viewerId }: { hand: HandResultSummary; viewerId: num
         <h2 id="last-hand-result">Hand #{hand.number} result</h2>
         <Winners hand={hand} viewerId={viewerId} />
       </div>
-      {hand.board.length > 0 && <div className="community-cards small-cards" aria-label="Completed hand board">
-        {hand.board.map(card => <PlayingCard key={card} code={card} />)}
-      </div>}
+      <CompletedHandCards hand={hand} viewerId={viewerId} showBoard />
     </section>
   )
 }
