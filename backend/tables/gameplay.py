@@ -216,7 +216,7 @@ def _set_turn(hand, player, now):
         if player.seat.is_sitting_out:
             hand.turn_deadline = now
         elif player.user.is_bot:
-            delay = max(0.1, settings.POKER_BOT_TURN_DELAY_SECONDS)
+            delay = max(0.1, settings.POKER_BOT_TURN_DELAY_SECONDS) * random.uniform(1, 1.5)
             hand.turn_deadline = now + timedelta(seconds=delay)
         else:
             hand.turn_deadline = now + timedelta(seconds=TURN_SECONDS)
@@ -474,7 +474,7 @@ def _latest_completed(table, exclude=None):
 def _summary(hand):
     if hand is None:
         return None
-    winners = list(hand.participants.filter(is_winner=True).select_related("user").order_by("position"))
+    players = hand.participants.select_related("user").order_by("position")
     return {
         "number": hand.hand_number,
         "pot": hand.pot,
@@ -485,7 +485,16 @@ def _summary(hand):
                 "amount": player.won_amount,
                 "hand": player.hand_category or None,
             }
-            for player in winners
+            for player in players if player.is_winner
+        ],
+        # A category is recorded only for live players ranked at showdown.
+        "showdown": [
+            {
+                "user_id": player.user_id,
+                "username": display_name(player.user),
+                "hole_cards": player.hole_cards,
+            }
+            for player in players if not player.folded and player.hand_category
         ],
         "board": hand.board,
     }
@@ -586,8 +595,7 @@ def _game_payload(table, viewer_id, *, include_cash_out=False,
         players = []
         for player in participants:
             seat = seated_by_id.get(player.seat_id)
-            reveal = current.status == PokerHand.Status.COMPLETE and not player.folded
-            cards = player.hole_cards if player.user_id == viewer_id or reveal else None
+            cards = player.hole_cards if player.user_id == viewer_id else None
             players.append({
                 "user_id": player.user_id,
                 "username": display_name(player.user),
@@ -599,7 +607,7 @@ def _game_payload(table, viewer_id, *, include_cash_out=False,
                 "is_dealer": player.position == 0,
                 "is_turn": current.turn_user_id == player.user_id,
                 "hole_cards": cards,
-                "hand": player.hand_category or None if reveal else None,
+                "hand": None,
                 "waiting": False,
             })
         participating_seats = {player.seat_id for player in participants if player.seat_id}

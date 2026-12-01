@@ -8,15 +8,15 @@ export function useCashOut() {
   const [result, setResult] = useState<CashOutResult | null>(null)
   const handled = useRef(false)
   const navigate = useNavigate()
-  const { profile, refresh, update } = useProfile()
+  const { refresh, syncWallet } = useProfile()
 
   useEffect(() => {
     if (!result || handled.current) return
     handled.current = true
-    if (profile?.id === result.viewer_id) update({ ...profile, chip_balance: result.chip_balance })
-    refresh()
+    if (syncWallet) syncWallet(result.viewer_id, result.chip_balance)
+    else refresh()
     void navigate('/lobby', { replace: true, state: { cashOut: result } })
-  }, [result, navigate, profile, refresh, update])
+  }, [result, navigate, refresh, syncWallet])
 
   return setResult
 }

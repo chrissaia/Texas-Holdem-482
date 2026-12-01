@@ -117,7 +117,8 @@ def join_table(table_id, user_id):
     if table.status == PokerTable.Status.WAITING:
         from .gameplay import start_hand_if_ready
 
-        start_hand_if_ready(table)
+        if start_hand_if_ready(table) is not None:
+            seat.refresh_from_db(fields=["stack"])
     queue_game_update(table.pk)
     return _payload(table, user, seat)
 

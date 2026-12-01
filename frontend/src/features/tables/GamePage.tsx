@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { ApiError } from '../../api/client'
+import { useProfile } from '../profile/context'
 import { changeSeat, gameUpdatesUrl, getGame, submitGameAction, resumeGamePlay } from './api'
 import { GameHints } from './GameHints'
 import { actionLabel, chips, STREET_NAMES, useGameActions } from './gameActions'
 import { readHintsPreference, saveHintsPreference } from './hintsPreference'
-import type { ActivePokerGame, GameActionEvent, GamePlayer, GameState } from './types'
+import type { ActivePokerGame, GameActionEvent, GamePlayer, GameState, HandResultSummary } from './types'
 import { useCashOut } from './useCashOut'
 import './game.css'
 
@@ -89,10 +90,11 @@ function PlayerFromSeat(player: GameState['seated_players'][number]): GamePlayer
   }
 }
 
-function PokerTableView({ state, game, seatActions }: {
+function PokerTableView({ state, game, seatActions, result }: {
   state: GameState
   game: ActivePokerGame | null
   seatActions: ReadonlyMap<number, GameActionEvent>
+  result: HandResultSummary | null
 }) {
   const players = game?.players ?? state.seated_players.map(PlayerFromSeat)
   const viewerId = state.viewer_id
@@ -139,6 +141,7 @@ function PokerTableView({ state, game, seatActions }: {
       {game?.waiting_players.length ? (
         <p className="waiting-player-note">Waiting for next hand: {game.waiting_players.map(player => player.username).join(', ')}</p>
       ) : null}
+      {result && <TableResult key={result.number} hand={result} viewerId={viewerId} />}
     </section>
   )
 }
@@ -182,20 +185,50 @@ function MyHandPanel({ game, viewerId }: { game: ActivePokerGame | null; viewerI
   )
 }
 
-function HandResult({ hand, viewerId }: { hand: NonNullable<GameState['last_hand']>; viewerId: number }) {
+function Winners({ hand, viewerId }: { hand: HandResultSummary; viewerId: number }) {
+  return (
+    <ul className="last-winners">
+      {hand.winners.map(winner => (
+        <li key={winner.user_id}>
+          <strong>{winner.user_id === viewerId ? 'You' : winner.username}</strong>
+          {' won '}<strong className="payout">{chips(winner.amount)} chips</strong>
+          {winner.hand && <span className="muted"> · {winner.hand}</span>}
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+function TableResult({ hand, viewerId }: { hand: HandResultSummary; viewerId: number }) {
+  const opponents = hand.showdown?.filter(player => player.user_id !== viewerId) ?? []
+  return (
+    <div className="table-result-overlay" role="status" aria-label={`Hand ${hand.number} result on the table`}>
+      {opponents.length > 0 && (
+        <div className="showdown-cards">
+          {opponents.map(player => (
+            <div className="showdown-player" key={player.user_id}>
+              <strong>{player.username}</strong>
+              <div className="showdown-pair" role="group" aria-label={`${player.username}'s showdown cards`}>
+                {player.hole_cards.map(card => <PlayingCard key={card} code={card} />)}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+      <div className="table-result-summary">
+        <p className="eyebrow">{hand.showdown?.length ? 'Showdown' : 'Hand complete'} · Hand {hand.number}</p>
+        <Winners hand={hand} viewerId={viewerId} />
+      </div>
+    </div>
+  )
+}
+
+function HandResult({ hand, viewerId }: { hand: HandResultSummary; viewerId: number }) {
   return (
     <section className="panel hand-result" aria-labelledby="last-hand-result">
-      <div role="status">
+      <div>
         <h2 id="last-hand-result">Hand #{hand.number} result</h2>
-        <ul className="last-winners">
-          {hand.winners.map(winner => (
-            <li key={winner.user_id}>
-              <strong>{winner.user_id === viewerId ? 'You' : winner.username}</strong>
-              {' won '}<strong className="payout">{chips(winner.amount)} chips</strong>
-              {winner.hand && <span className="muted"> · {winner.hand}</span>}
-            </li>
-          ))}
-        </ul>
+        <Winners hand={hand} viewerId={viewerId} />
       </div>
       {hand.board.length > 0 && <div className="community-cards small-cards" aria-label="Completed hand board">
         {hand.board.map(card => <PlayingCard key={card} code={card} />)}
@@ -360,7 +393,10 @@ function GameControls({ state, onAction, pending, secondsLeft, showHints }: {
 export function GamePage() {
   const { id = '' } = useParams()
   const finishCashOut = useCashOut()
+  const { walletBalance } = useProfile()
   const [state, setState] = useState<GameState | null>(null)
+  const [tableResult, setTableResult] = useState<HandResultSummary | null>(null)
+  const lastSeenHand = useRef<number | null>(null)
   const [error, setError] = useState('')
   const [leaveError, setLeaveError] = useState('')
   const [pending, setPending] = useState(false)
@@ -373,6 +409,21 @@ export function GamePage() {
   const [showHints, setShowHints] = useState(readHintsPreference)
   const { cursor, history, seatActions, addPage } = useGameActions()
   const hasGameAccess = state !== null
+
+  const showSnapshot = useCallback((value: GameState) => {
+    const completed = value.last_hand?.number ?? 0
+    if (value.last_hand && lastSeenHand.current !== null && completed > lastSeenHand.current) {
+      setTableResult(value.last_hand)
+    }
+    lastSeenHand.current = Math.max(completed, lastSeenHand.current ?? 0)
+    setState(value)
+  }, [])
+
+  useEffect(() => {
+    if (!tableResult) return
+    const timer = window.setTimeout(() => setTableResult(null), 2800)
+    return () => window.clearTimeout(timer)
+  }, [tableResult])
 
   const requestRefresh = useCallback(() => {
     // Finish the current read before catching up on more signals.
@@ -392,7 +443,7 @@ export function GamePage() {
             finishCashOut(value)
             return
           }
-          setState(value)
+          showSnapshot(value)
           setError('')
           if (value.action_feed) {
             addPage(value.action_feed)
@@ -421,7 +472,7 @@ export function GamePage() {
         else setRequestAttempt(latestAttempt.current)
       })
     return () => { active = false }
-  }, [id, requestAttempt, cursor, addPage, requestRefresh, finishCashOut])
+  }, [id, requestAttempt, cursor, addPage, requestRefresh, finishCashOut, showSnapshot])
 
   useEffect(() => {
     if (!hasGameAccess || typeof WebSocket === 'undefined') return
@@ -508,7 +559,7 @@ export function GamePage() {
         finishCashOut(value)
         return
       }
-      setState(value)
+      showSnapshot(value)
       if (cursor.current !== null) requestRefresh()
       if (value.game?.turn_deadline) {
         setClock({
@@ -532,7 +583,7 @@ export function GamePage() {
       const value = await resumeGamePlay(id, state.csrf_token)
       if ('cash_out' in value) finishCashOut(value)
       else {
-        setState(value)
+        showSnapshot(value)
         if (cursor.current !== null) requestRefresh()
       }
     } catch (reason) {
@@ -612,7 +663,8 @@ export function GamePage() {
           </header>
           <section className="panel game-leave" aria-label="Leave the table">
             <div>
-              <strong>Table stack · {state.viewer_seat.stack.toLocaleString('en-US')} chips</strong>
+              <strong>{state.table.bot_count > 0 ? 'Practice stack' : 'Table stack'} · {chips(state.viewer_seat.stack)} chips</strong>
+              {walletBalance !== undefined && <p>Wallet · {chips(walletBalance)} chips</p>}
               <p className="muted">
                 {state.table.bot_count > 0
                   ? 'Practice chips are discarded when you leave.'
@@ -642,7 +694,7 @@ export function GamePage() {
           </p>}
           <div className="game-layout">
             <div className="game-main-column">
-              <PokerTableView state={state} game={state.game} seatActions={seatActions} />
+              <PokerTableView state={state} game={state.game} seatActions={seatActions} result={tableResult} />
               {state.last_hand && <HandResult hand={state.last_hand} viewerId={state.viewer_id} />}
             </div>
             <div className="game-side-column">

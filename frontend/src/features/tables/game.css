@@ -24,7 +24,7 @@
   margin: 0;
   font-size: 13px;
 }
-.game-leave {
+.game-page .game-leave {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -60,11 +60,106 @@
   min-width: 0;
 }
 .game-page .poker-table {
+  position: relative;
   padding: 14px;
   overflow: hidden;
   background:
     radial-gradient(ellipse at center, rgba(38, 89, 80, 0.25), transparent 68%),
     var(--panel);
+}
+.table-result-overlay {
+  position: absolute;
+  z-index: 2;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 20px;
+  padding: 14px;
+  background: radial-gradient(ellipse at center, rgba(3, 32, 24, 0.96), rgba(5, 13, 23, 0.89));
+  color: #f6fbf7;
+  pointer-events: none;
+  text-align: center;
+  animation: table-result-in 180ms ease-out both;
+}
+.showdown-cards {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px 16px;
+  max-width: 100%;
+}
+.showdown-player {
+  display: grid;
+  justify-items: center;
+  gap: 5px;
+  min-width: 0;
+  color: #e7f2ed;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.showdown-pair {
+  display: flex;
+  gap: 4px;
+}
+.showdown-pair .game-card {
+  width: clamp(29px, 6vw, 50px);
+  height: clamp(40px, 8vw, 70px);
+  --toss-x: -60px;
+  --toss-rotation: -26deg;
+  --land-rotation: -8deg;
+  transform: rotate(var(--land-rotation));
+  animation: showdown-card-toss 430ms cubic-bezier(0.2, 0.75, 0.26, 1) both;
+}
+.showdown-pair .game-card + .game-card {
+  --toss-x: 45px;
+  --toss-rotation: 24deg;
+  --land-rotation: 6deg;
+  animation-delay: 85ms;
+}
+.table-result-summary {
+  max-width: 100%;
+  padding: 9px 16px 12px;
+  border-block: 1px solid #d9b860;
+  background: rgba(5, 19, 24, 0.82);
+  animation: table-result-in 240ms ease-out both;
+}
+.showdown-cards + .table-result-summary {
+  animation-delay: 330ms;
+}
+.table-result-summary p {
+  margin: 0 0 6px;
+  color: #f0ce78;
+}
+.table-result-summary .last-winners {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  font-size: clamp(16px, 3.5vw, 29px);
+}
+.table-result-summary .last-winners li {
+  padding: 0;
+}
+.table-result-summary .last-winners .muted {
+  color: #b7d1c4;
+  font-size: 0.8em;
+}
+@keyframes table-result-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes showdown-card-toss {
+  from {
+    opacity: 0;
+    transform: translate(var(--toss-x), -64px) rotate(var(--toss-rotation)) scale(0.85);
+  }
+  70% { opacity: 1; }
+  to {
+    opacity: 1;
+    transform: rotate(var(--land-rotation));
+  }
 }
 .table-rim {
   display: grid;
@@ -709,6 +804,9 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .table-result-overlay,
+  .table-result-summary,
+  .showdown-pair .game-card { animation: none; }
   .game-player { transition: none; }
   .seat-action { animation: none; }
 }

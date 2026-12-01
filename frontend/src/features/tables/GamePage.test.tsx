@@ -543,3 +543,42 @@ test('an expired client countdown only refreshes state while the server owns the
   await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2), { timeout: 3000 })
   expect(fetch.mock.calls.every(([path, options]) => path === '/api/tables/1/game/' && !options?.method)).toBe(true)
 })
+
+test.each([true, false])('shows a fresh hand result across the table and reveals only showdown cards (%s)', async showdown => {
+  const updated = {
+    ...state,
+    last_hand: {
+      number: 4, pot: 120, board: [],
+      winners: [{ user_id: 20, username: 'Bot Charlie', amount: 120, hand: showdown ? 'A pair' : null }],
+      showdown: showdown ? [{ user_id: 20, username: 'Bot Charlie', hole_cards: ['Qs', 'Qh'] }] : [],
+    },
+  }
+  vi.stubGlobal('fetch', vi.fn()
+    .mockResolvedValueOnce(response(state))
+    .mockResolvedValueOnce(response(updated)))
+  vi.stubGlobal('WebSocket', MockWebSocket)
+  renderGame()
+  await screen.findByText('Live updates on')
+  sockets[0].notify()
+
+  const table = within(screen.getByRole('region', { name: 'Poker table' }))
+  const result = within(await table.findByRole('status', { name: 'Hand 4 result on the table' }))
+  expect(result.getByText('120 chips')).toBeVisible()
+  expect(result.getByText('Bot Charlie', { selector: '.last-winners strong' })).toBeVisible()
+  if (showdown) {
+    const reveal = result.getByRole('group', { name: "Bot Charlie's showdown cards" })
+    expect(within(reveal).getByLabelText('Q of hearts')).toBeVisible()
+  } else {
+    expect(result.queryByRole('group', { name: /showdown cards/ })).not.toBeInTheDocument()
+  }
+})
+
+test('shows the previous result in history without replaying it when opening a table', async () => {
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response({
+    ...state,
+    last_hand: { number: 3, pot: 15, board: [], winners: [], showdown: [] },
+  })))
+  renderGame()
+  expect(await screen.findByRole('heading', { name: 'Hand #3 result' })).toBeVisible()
+  expect(screen.queryByRole('status', { name: 'Hand 3 result on the table' })).not.toBeInTheDocument()
+})
