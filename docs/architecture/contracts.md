@@ -85,7 +85,7 @@ The request supports name/host `search`, `min_buy_in`, `max_buy_in`, exact `big_
 
 Response: `{count, next, previous, page, page_size, total_pages, total_tables, total_players, results}`. `results` uses the existing table response shape. `count` reflects applied filters; the two `total_*` values describe all active public tables. The frontend explicitly filters available seats by default, saves view state in the URL, and supports manual refresh.
 
-The React lobby at `/lobby` shows public games. Its My Tables tab at `/tables/private` uses the authenticated private-table endpoint for hosted and invited tables. Both views offer Join & Play through existing seat permission, affordability, and disclaimer checks. Table details remain available for reading saved settings, watching where permitted, and managing private invitations. Browsing does not update occupancy or activity.
+Play Poker at `/play` resumes a funded seat or shows public games. The former `/lobby` URL redirects there and preserves its filters. The My Tables tab at `/tables/private` uses the authenticated private-table endpoint for hosted and invited tables. Both views offer Join & Play through existing seat permission, affordability, and disclaimer checks. Table details remain available for reading saved settings, watching where permitted, and managing private invitations. Browsing does not update occupancy or activity.
 
 
 ## S23 table cleanup
@@ -223,8 +223,8 @@ play-money and age disclaimer acceptance via CSRF-protected
 `code: "disclaimer_required"`. Existing seats can be opened or released.
 Registered `GET /api/tables/current-seat/` returns `{table_id: number | null}`
 for the requesting player only, respecting private table access. The response
-is non-cacheable. Play Poker uses this endpoint to resume play or open the
-lobby. Join & Play checks the seat before posting the existing buy-in request.
+is non-cacheable. Play Poker uses this endpoint to resume play or show tables.
+Join & Play checks the seat before posting the existing buy-in request.
 Join rechecks current wallet >= max(buy_in, minimum_balance), non-closed status,
 and capacity under table-then-user row locks. It debits buy-in into TableSeat.stack;
 OneToOne user prevents two active seats. Identical joins/leaves are repeat-safe.

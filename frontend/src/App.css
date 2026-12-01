@@ -564,15 +564,15 @@ input[aria-invalid='true'] {
   display: block;
   margin-top: 8px;
 }
-.mobile-lobby-link {
+.mobile-play-link {
   display: none;
 }
 @media (max-width: 720px) {
-  .mobile-lobby-link {
+  .mobile-play-link {
     display: inline-flex;
     margin-right: auto;
   }
-  .account-controls .mobile-lobby-link + .unavailable {
+  .account-controls .mobile-play-link + .unavailable {
     display: none;
   }
   .account-controls .account-label {
@@ -621,7 +621,7 @@ input[aria-invalid='true'] {
 @media (max-width: 720px) {
   .topbar { height: auto; min-height: 56px; padding-top: 12px; padding-bottom: 12px; }
   .account-controls { flex-wrap: wrap; justify-content: flex-start; }
-  .account-controls .mobile-lobby-link { margin-right: 0; }
+  .account-controls .mobile-play-link { margin-right: 0; }
   .account-controls .avatar { margin-left: auto; }
 }
 

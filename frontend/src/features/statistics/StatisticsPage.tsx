@@ -63,7 +63,7 @@ export function StatisticsPage() {
         {stats.hands_played === 0 ? <section className="panel statistics-empty">
           <h2>No recorded hands yet</h2>
           <p className="muted">Your statistics will appear here when completed hands are recorded. Chip rewards and joining tables do not count as hands.</p>
-          <Link to="/lobby">Browse tables</Link>
+          <Link to="/play">Browse tables</Link>
         </section> : <section className="panel" aria-labelledby="outcomes-heading">
           <h2 id="outcomes-heading">Outcome breakdown</h2>
           <table className="statistics-outcomes" aria-label="Hand outcomes">

@@ -131,7 +131,7 @@ function renderGame() {
       <Routes>
         <Route path="/tables/:id/play" element={<GamePage />} />
         <Route path="/tables/:id" element={<h1>Details</h1>} />
-        <Route path="/lobby" element={<h1>Lobby</h1>} />
+        <Route path="/play" element={<h1>Play Poker</h1>} />
       </Routes>
     </MemoryRouter>,
   )
@@ -169,7 +169,7 @@ test('Leave After Hand queues a request and lets the player finish their turn', 
   ])
 
   fireEvent.click(screen.getByRole('button', { name: 'Fold' }))
-  expect(await screen.findByRole('heading', { name: 'Lobby' })).toBeVisible()
+  expect(await screen.findByRole('heading', { name: 'Play Poker' })).toBeVisible()
 })
 
 test('reloading the game can recover a completed cash-out without writing again', async () => {
@@ -178,7 +178,7 @@ test('reloading the game can recover a completed cash-out without writing again'
   }))
   vi.stubGlobal('fetch', fetch)
   renderGame()
-  expect(await screen.findByRole('heading', { name: 'Lobby' })).toBeVisible()
+  expect(await screen.findByRole('heading', { name: 'Play Poker' })).toBeVisible()
   expect(fetch).toHaveBeenCalledExactlyOnceWith('/api/tables/1/game/', { credentials: 'same-origin' })
 })
 

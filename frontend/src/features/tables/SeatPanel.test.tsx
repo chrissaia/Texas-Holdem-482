@@ -18,7 +18,7 @@ function page(registered = true, currentTable = table, loading = false) {
         <Routes>
           <Route path="/" element={<SeatPanel table={currentTable} onSync={sync} />} />
           <Route path="/tables/1/play" element={<h1>Game screen</h1>} />
-          <Route path="/lobby" element={<h1>Lobby</h1>} />
+          <Route path="/play" element={<h1>Play Poker</h1>} />
         </Routes>
       </ProfileContext.Provider>
     </MemoryRouter>
@@ -54,7 +54,7 @@ test('leaving from details keeps the displayed seat and wallet in sync', async (
   render(page())
   expect(await screen.findByRole('link', { name: 'Open poker table' })).toHaveAttribute('href', '/tables/1/play')
   fireEvent.click(screen.getByRole('button', { name: /Leave table/ }))
-  expect(await screen.findByRole('heading', { name: 'Lobby' })).toBeVisible()
+  expect(await screen.findByRole('heading', { name: 'Play Poker' })).toBeVisible()
   expect(fetch.mock.calls[1][1]).toMatchObject({ method: 'DELETE', body: '{"seat_id":1}' })
   expect(sync).toHaveBeenCalledWith(left)
   expect(refresh).toHaveBeenCalledTimes(1)

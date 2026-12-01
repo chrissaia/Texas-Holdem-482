@@ -81,7 +81,7 @@ export function RulesPage() {
                 Next lesson: {LESSONS[current + 1].title} →
               </button>
             ) : (
-              <Link className="button primary" to="/lobby">Find a table →</Link>
+              <Link className="button primary" to="/play">Find a table →</Link>
             )}
           </div>
         </article>

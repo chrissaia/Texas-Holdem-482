@@ -13,7 +13,7 @@ import './lobby.css'
 const format = (amount: number) => amount.toLocaleString('en-US')
 const advancedFilters = ['min_buy_in', 'max_buy_in', 'big_blind', 'max_players']
 
-export function LobbyPage({ view = 'public', accountId }: {
+export function PokerTablesPage({ view = 'public', accountId }: {
   view?: 'public' | 'mine'
   accountId?: number | null
 } = {}) {
@@ -25,13 +25,13 @@ export function LobbyPage({ view = 'public', accountId }: {
       <header className="lobby-intro">
         <div className="lobby-title-row">
           <div>
-            <h1>Lobby</h1>
+            <h1>Play Poker</h1>
             <p className="muted">Find a game and take an open seat.</p>
           </div>
           <Link className="button" to="/tables/create">Create Table</Link>
         </div>
-        <nav className="lobby-tabs" aria-label="Lobby views">
-          <Link to={{ pathname: '/lobby', search: tabSearch }} aria-current={!mine ? 'page' : undefined}>Public Games</Link>
+        <nav className="lobby-tabs" aria-label="Poker tables">
+          <Link to={{ pathname: '/play', search: tabSearch }} aria-current={!mine ? 'page' : undefined}>Public Games</Link>
           <Link to={{ pathname: '/tables/private', search: tabSearch }} aria-current={mine ? 'page' : undefined}>My Tables</Link>
         </nav>
       </header>
@@ -66,7 +66,7 @@ function PublicGames({ accountId }: { accountId?: number | null }) {
       if (!active) return
       let error = 'We could not load public tables. Please try again.'
       if (cause instanceof ApiError && cause.status === 400)
-        error = 'Some lobby filters are invalid. Reset filters to continue.'
+        error = 'Some table filters are invalid. Reset filters to continue.'
       if (cause instanceof ApiError && cause.status === 404)
         error = 'This results page is no longer available. Reset filters to return to the first page.'
       setResponse({ key: requestKey, error })

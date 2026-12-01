@@ -13,7 +13,6 @@ import { FriendsOnline } from "../features/friends/FriendsOnline";
 import logo from "../assets/figma/geometric-chip-mark.svg";
 import house from "../assets/figma/house.svg";
 import spade from "../assets/figma/spade.svg";
-import grid from "../assets/figma/layout-grid.svg";
 import users from "../assets/figma/users.svg";
 import message from "../assets/figma/message-circle.svg";
 import trophy from "../assets/figma/trophy.svg";
@@ -31,7 +30,6 @@ import { ProfileMenu } from "./ProfileMenu";
 
 const navigation = [
   ["Play Poker", spade],
-  ["Lobby", grid],
   ["Friends", users],
   ["Messages", message],
   ["Leaderboard", trophy],
@@ -59,7 +57,7 @@ export function AppLayout({
   isAdmin?: boolean;
 }) {
   const { pathname } = useLocation();
-  const playing = /^\/tables\/\d+\/play\/?$/.test(pathname);
+  const inPoker = pathname === "/play" || pathname.startsWith("/tables/");
   const { profile, walletBalance } = useProfile();
   const account = profile || summary;
   const chips = walletBalance ?? account?.chip_balance;
@@ -85,7 +83,6 @@ export function AppLayout({
           {navigation.map(/* Convert this item into the value or UI element expected by the collection. */ ([label, icon]) => {
             const routes: Record<string, string> = {
               "Play Poker": "/play",
-              Lobby: "/lobby",
               Friends: "/friends",
               Settings: "/settings",
               "Store / Get Chips": "/rewards",
@@ -98,8 +95,7 @@ export function AppLayout({
             const route = routes[label];
             const active =
               pathname === route ||
-              (label === "Play Poker" && playing) ||
-              (label === "Lobby" && pathname.startsWith("/tables") && !playing);
+              (label === "Play Poker" && inPoker);
             return route ? (
               <Link
                 key={label}
@@ -164,11 +160,8 @@ export function AppLayout({
             <span className="shortcut">⌘ K</span>
           </div>
           <div className="account-controls">
-            <Link className="mobile-lobby-link" to="/play">Play</Link>
+            <Link className="mobile-play-link" to="/play" aria-current={inPoker ? "page" : undefined}>Play Poker</Link>
             <AdminLink isAdmin={!!host && isAdmin} className="mobile-settings-link" />
-            <Link className="mobile-lobby-link" to="/lobby">
-              Lobby
-            </Link>
             <Link className="mobile-settings-link" to="/friends">
               Friends
             </Link>

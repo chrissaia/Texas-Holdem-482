@@ -1,6 +1,6 @@
 # RIVR - Texas Hold’em
 
-CS 482, Team 23: Chris, Finn, Kelechi, Royal. React/TypeScript + Django REST Framework + PostgreSQL. The shared foundation, S13 public-table creation, and S10 public lobby are implemented. Browse at `/lobby`; see [the lobby guide](docs/team/chris/s10-browse-public-tables.md). See [the S13 guide](docs/team/chris/s13-make-a-public-table.md) for the working flow and local sign-in instructions.
+CS 482, Team 23: Chris, Finn, Kelechi, Royal. React/TypeScript + Django REST Framework + PostgreSQL. Use **Play Poker** at `/play` to resume your game, browse public tables, view private invitations, or create a table. See [the table creation guide](docs/team/chris/s13-make-a-public-table.md) for local sign-in instructions.
 
 Avatars, 1,000 starting chips on registration, and daily 500-chip rewards are available at `/settings` and `/rewards`; see [the profile and rewards guide](docs/team/royal/profile-rewards.md).
 

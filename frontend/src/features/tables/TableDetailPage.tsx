@@ -44,8 +44,8 @@ function TableRecord({ id }: { id: string }) {
   }, [id])
   return (
     <>
-      <Link className="back-link" to="/lobby">
-        ← Back to lobby
+      <Link className="back-link" to="/play">
+        ← Back to Play Poker
       </Link>
       {error ? (
         <div role="alert" className="notice error-notice">

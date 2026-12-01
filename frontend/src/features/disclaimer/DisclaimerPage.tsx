@@ -28,7 +28,7 @@ export function DisclaimerPage() {
         <DisclaimerText />
         {error ? <p role="alert" className="notice error-notice">{error}</p>
           : !session ? <p role="status">Checking your session…</p>
-          : session.disclaimer_accepted ? <p role="status" className="notice">You have accepted this disclaimer. <Link to="/lobby">Find a table →</Link></p>
+          : session.disclaimer_accepted ? <p role="status" className="notice">You have accepted this disclaimer. <Link to="/play">Find a table →</Link></p>
           : session.state === 'anonymous' ? <p className="notice"><Link to="/login">Sign in</Link> or <Link to="/guest">continue as a guest</Link> to accept.</p>
           : <DisclaimerForm csrfToken={session.csrf_token} onAccepted={setSession} />}
       </div>

@@ -53,7 +53,7 @@ test('the last lesson links to the lobby and restart returns to the first lesson
   page()
   const guide = screen.getByRole('region', { name: 'Your Hold’em field guide' })
   fireEvent.click(within(guide).getByRole('button', { name: /Poker Strategy Basics/ }))
-  expect(screen.getByRole('link', { name: 'Find a table →' })).toHaveAttribute('href', '/lobby')
+  expect(screen.getByRole('link', { name: 'Find a table →' })).toHaveAttribute('href', '/play')
   expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', String(LESSONS.length))
 
   fireEvent.click(screen.getByRole('button', { name: 'Restart tutorial' }))

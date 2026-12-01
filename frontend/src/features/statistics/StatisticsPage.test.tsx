@@ -33,7 +33,7 @@ test('empty state has zeros and no invented results or graphs', async () => {
   expect(await screen.findByText('No recorded hands yet')).toBeInTheDocument()
   expect(screen.queryByRole('table')).not.toBeInTheDocument()
   expect(screen.getByText('0.0%')).toBeInTheDocument()
-  expect(screen.getByRole('link', { name: 'Browse tables' })).toHaveAttribute('href', '/lobby')
+  expect(screen.getByRole('link', { name: 'Browse tables' })).toHaveAttribute('href', '/play')
 })
 
 test('guest sees sign-in without reading private stats', () => {

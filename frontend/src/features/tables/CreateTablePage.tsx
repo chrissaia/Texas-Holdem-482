@@ -132,8 +132,8 @@ export function CreateTablePage({ context, loading, error, refresh }: ContextSta
             <button type="button" className="button primary" disabled={joiningTableId !== null || !!disclaimer}
               onClick={() => void join(created.id)}>Join &amp; Play</button>
             <Link className="button" to={`/tables/${created.id}`}>Table details</Link>
-            <Link className="button quiet" to={created.is_public ? '/lobby' : '/tables/private'}>
-              {created.is_public ? 'Back to lobby' : 'My Tables'}
+            <Link className="button quiet" to={created.is_public ? '/play' : '/tables/private'}>
+              {created.is_public ? 'Back to Play Poker' : 'My Tables'}
             </Link>
           </div>
         </section>

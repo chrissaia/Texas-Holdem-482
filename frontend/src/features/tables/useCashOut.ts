@@ -19,7 +19,7 @@ export function useCashOut() {
     handled.current = true
     if (syncWallet) syncWallet(viewerId, cashOut.chip_balance)
     else refresh()
-    void navigate('/lobby', { replace: true, state: { cashOut } })
+    void navigate('/play', { replace: true, state: { cashOut } })
   }, [accountId, result, navigate, refresh, syncWallet])
 
   return setResult

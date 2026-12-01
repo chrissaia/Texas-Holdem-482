@@ -65,6 +65,8 @@ function setup(overrides: {
     }
     if (path === '/api/tables/12/game/') return respond(game)
     if (path === '/api/tables/12/') return respond(saved)
+    if (path === '/api/tables/current-seat/') return respond({ table_id: null })
+    if (path.startsWith('/api/tables/?')) return respond({ results: [], count: 0, total_tables: 0 })
     if (path === '/api/profile/') return respond({
       ...host, avatar_url: null, chip_balance: 1500, starting_chips_granted_at: null,
       daily_reward: { amount: 500, available: false, next_claim_at: null },
@@ -267,11 +269,12 @@ test('prevents duplicate creation while waiting for the response', async () => {
   expect(await screen.findByRole('heading', { name: table.name })).toBeVisible()
 })
 
-test('cancel returns home without creating and home opens creation', async () => {
+test('cancel returns home and Play Poker leads back to creation', async () => {
   const { posts } = setup()
   fireEvent.click(screen.getByRole('link', { name: 'Cancel' }))
   expect(screen.getByText('Make room for your next poker night.')).toBeVisible()
-  fireEvent.click(screen.getByRole('link', { name: 'Create Table →' }))
+  fireEvent.click(screen.getByRole('link', { name: 'Play Poker →' }))
+  fireEvent.click(await screen.findByRole('link', { name: 'Create Table' }))
   expect(screen.getByRole('heading', { name: 'Create Table' })).toBeVisible()
   await waitFor(() => expect(screen.getByRole('button', { name: 'Create & Play' })).toBeEnabled())
   expect(posts()).toHaveLength(0)
