@@ -73,6 +73,25 @@ def test_join_response_reports_stack_after_posting_the_blind():
     assert joined["seat"]["stack"] == TableSeat.objects.get(user=newcomer).stack == 90
 
 
+def test_only_showdown_participants_are_revealed_after_an_actual_hand():
+    table, users, hand = start_heads_up(max_players=4)
+    # Finish the first hand by folding. It must reveal no hole cards.
+    apply_game_action(table.pk, hand.turn_user_id, "fold")
+    assert get_game_state(table.pk, users[0].pk)["last_hand"]["showdown"] == []
+    hand = PokerHand.objects.get(table=table, status=PokerHand.Status.ACTIVE)
+    # Let the next hand run all the way to a showdown.
+    apply_game_action(table.pk, hand.turn_user_id, "all_in")
+    hand.refresh_from_db()
+    apply_game_action(table.pk, hand.turn_user_id, "call")
+    state = get_game_state(table.pk, users[0].pk)
+    assert state["last_hand"]["number"] == hand.hand_number
+    assert {entry["user_id"]: entry["hole_cards"] for entry in state["last_hand"]["showdown"]} == {
+        player.user_id: player.hole_cards for player in hand.participants.all()
+    }
+    if state["game"] is not None:
+        assert all(player["hole_cards"] is None for player in state["game"]["players"] if player["user_id"] != users[0].pk)
+
+
 def test_only_a_committed_human_action_refreshes_activity():
     table, _, hand = start_heads_up()
     before = timezone.now() - timedelta(minutes=6)

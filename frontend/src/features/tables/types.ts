@@ -123,6 +123,14 @@ export type GameActionFeed = {
   has_more: boolean
 }
 
+export type HandResultSummary = {
+  number: number
+  pot: number
+  winners: { user_id: number; username: string; amount: number; hand: string | null }[]
+  board: string[]
+  showdown?: { user_id: number; username: string; hole_cards: string[] }[]
+}
+
 export type GameState = {
   viewer_id: number
   viewer_seat: { id: number; stack: number; can_leave: boolean; leave_after_hand: boolean }
@@ -140,12 +148,7 @@ export type GameState = {
   }
   game: ActivePokerGame | null
   action_feed?: GameActionFeed
-  last_hand: {
-    number: number
-    pot: number
-    winners: { user_id: number; username: string; amount: number; hand: string | null }[]
-    board: string[]
-  } | null
+  last_hand: HandResultSummary | null
   seated_players: { user_id: number; username: string; is_bot: boolean; stack: number; is_sitting_out: boolean }[]
   csrf_token: string
 }

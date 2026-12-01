@@ -333,8 +333,8 @@ bot-only table cannot run indefinitely.
 round, pot, call amount, stack, difficulty, and engine-provided legal actions.
 The turn worker processes persisted bot deadlines under the same table lock as
 human actions, and sends the existing post-commit WebSocket notification. Its
-delay is configurable with `POKER_BOT_TURN_DELAY_SECONDS` (default: one
-second); a worker restart resumes from the saved hand deadline. A deterministic
+delay uses `POKER_BOT_TURN_DELAY_SECONDS` as its base (default: 1.8 seconds)
+and adds up to 50% per turn. A worker restart resumes from the saved deadline. A deterministic
 per-turn seed keeps retries stable. The frontend shows bot seats and provides
 an optional lobby filter for bot-enabled tables.
 
@@ -343,6 +343,9 @@ an optional lobby filter for bot-enabled tables.
 The seated-player game response includes the viewer's two private cards and, once
 the flop is available, a server-evaluated description of their current best
 five-card hand. The game screen displays these in a dedicated "Your hand" panel.
+The completed-hand `showdown` list contains cards from players who reached a
+showdown. Hands won by folding have an empty list. The active hand and the
+spectator endpoint keep opponents' hole cards private.
 Before the flop it explains that the hand is not ranked yet; a player who joined
 during an active hand is told their cards will be dealt into the next hand.
 Opponent hole cards and hand descriptions remain private until the game rules
