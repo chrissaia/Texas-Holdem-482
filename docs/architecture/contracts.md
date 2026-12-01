@@ -333,10 +333,10 @@ bot-only table cannot run indefinitely.
 round, pot, call amount, stack, difficulty, and engine-provided legal actions.
 The turn worker processes persisted bot deadlines under the same table lock as
 human actions, and sends the existing post-commit WebSocket notification. Its
-delay uses `POKER_BOT_TURN_DELAY_SECONDS` as its base (default: 1.8 seconds)
-and adds up to 50% per turn. A worker restart resumes from the saved deadline. A deterministic
-per-turn seed keeps retries stable. The frontend shows bot seats and provides
-an optional lobby filter for bot-enabled tables.
+delay uses `POKER_BOT_TURN_DELAY_SECONDS` as its base and adds up to 50% per
+turn, giving a default range of 3–4.5 seconds. A worker restart resumes from the
+saved deadline. A deterministic per-turn seed keeps retries stable. The
+frontend shows bot seats and provides a filter for bot-enabled tables.
 
 ## S7 private poker hand view
 
