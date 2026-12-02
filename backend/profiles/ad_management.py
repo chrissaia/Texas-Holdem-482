@@ -1,5 +1,6 @@
 """In-app ad administration backed by the same upload form as Django admin."""
 from django.db import transaction
+from django.db.models import Count, Q, Sum
 from django.middleware.csrf import get_token
 from django.shortcuts import get_object_or_404
 from django.views.decorators.cache import never_cache
@@ -17,11 +18,12 @@ from .models import AdRewardPolicy, RewardedAd
 def ad_data(ad):
     return {"id": ad.pk, "title": ad.title, "kind": ad.kind, "active": ad.active,
             "reward": ad.reward, "view_seconds": ad.view_seconds, "media_url": ad.media.url,
-            "revision": ad.updated_at.isoformat()}
+            "video_duration_ms": ad.video_duration_ms, "destination_url": ad.destination_url,
+            "ready": ad.is_ready, "revision": ad.updated_at.isoformat()}
 
 
 def save_ad(request, instance=None):
-    fields = {"title", "kind", "active", "reward", "view_seconds", "media"}
+    fields = {"title", "kind", "active", "reward", "view_seconds", "media", "destination_url"}
     if instance:
         fields.add("revision")
     data = request.data
@@ -31,6 +33,9 @@ def save_ad(request, instance=None):
         raise ValidationError({"media": ["Choose a file to upload."]})
     if instance and data.get("revision") != instance.updated_at.isoformat():
         raise AdConflict("This ad changed since you opened it. Refresh before editing.")
+    if instance and "destination_url" not in data:
+        data = data.copy()
+        data["destination_url"] = instance.destination_url
     form = RewardedAdForm(data, request.FILES, instance=instance)
     if not form.is_valid():
         raise ValidationError({name: list(messages) for name, messages in form.errors.items()})
@@ -56,6 +61,24 @@ def manage_ads(request):
 def edit_ad(request, pk):
     instance = get_object_or_404(RewardedAd.objects.select_for_update(), pk=pk)
     return Response(save_ad(request, instance))
+
+
+@never_cache
+@api_view(["GET"])
+@permission_classes([CanManageAds])
+def ad_stats(request):
+    claimed = Q(adview__completed_at__isnull=False)
+    ads = RewardedAd.objects.annotate(
+        unique_viewers=Count("adview__user", filter=claimed, distinct=True),
+        completed_views=Count("adview", filter=claimed),
+        chips_awarded=Sum("adview__awarded_chips", filter=claimed, default=0),
+    ).order_by("-completed_views", "pk")
+    return Response({"ads": [
+        {"id": ad.pk, "title": ad.title, "active": ad.active and ad.is_ready,
+         "unique_viewers": ad.unique_viewers, "completed_views": ad.completed_views,
+         "chips_awarded": ad.chips_awarded}
+        for ad in ads
+    ]})
 
 
 @never_cache
