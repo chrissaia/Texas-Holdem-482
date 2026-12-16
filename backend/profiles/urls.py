@@ -8,6 +8,7 @@ app_name = "profiles"
 urlpatterns = [
     path("ads/", ad_rewards.ads),
     path("ads/manage/", ad_management.manage_ads),
+    path("ads/manage/stats/", ad_management.ad_stats),
     path("ads/manage/policy/", ad_management.update_policy),
     path("ads/manage/<int:pk>/", ad_management.edit_ad),
     path("ads/<int:pk>/start/", ad_rewards.start),

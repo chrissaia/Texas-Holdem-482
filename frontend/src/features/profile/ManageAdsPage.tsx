@@ -2,13 +2,15 @@ import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { ApiError, request } from '../../api/client'
+import { AdAnalytics } from './AdAnalytics'
 import './ad-management.css'
 
 const endpoint = '/api/profile/ads/manage/'
 
 type Ad = {
   id: number; title: string; kind: 'image' | 'video'; reward: number;
-  view_seconds: number; active: boolean; media_url: string; revision: string
+  view_seconds: number | null; video_duration_ms: number | null; destination_url: string;
+  active: boolean; ready: boolean; media_url: string; revision: string
 }
 type Catalog = { ads: Ad[]; daily_limit: number; csrf_token: string }
 
@@ -69,6 +71,7 @@ function AdWorkspace({ initial, onDenied, onRefresh }: {
   const [limit, setLimit] = useState(initial.daily_limit)
   const [savedLimit, setSavedLimit] = useState(initial.daily_limit)
   const [selected, setSelected] = useState<Ad | 'new' | null>(null)
+  const [kind, setKind] = useState<Ad['kind']>('image')
   const [pending, setPending] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
@@ -97,6 +100,7 @@ function AdWorkspace({ initial, onDenied, onRefresh }: {
     setError('')
     setNotice('')
     setSelected(ad)
+    setKind(ad && ad !== 'new' ? ad.kind : 'image')
   }
 
   function submitAd(event: FormEvent<HTMLFormElement>) {
@@ -112,7 +116,7 @@ function AdWorkspace({ initial, onDenied, onRefresh }: {
       })
       setAds(previous => selected === 'new' ? [ad, ...previous] : previous.map(item => item.id === ad.id ? ad : item))
       setSelected(null)
-      setNotice(`${ad.title} saved as ${ad.active ? 'active' : 'inactive'}.`)
+      setNotice(`${ad.title} saved as ${ad.active && ad.ready ? 'active' : 'inactive'}.`)
     })
   }
 
@@ -148,19 +152,28 @@ function AdWorkspace({ initial, onDenied, onRefresh }: {
       <form key={current?.id ?? 'new'} onSubmit={submitAd}>
         <fieldset disabled={pending}>
           <label>Title<input name="title" required maxLength={100} defaultValue={current?.title} /></label>
-          <label>Format<select name="kind" defaultValue={current?.kind ?? 'image'}>
+          <label>Format<select name="kind" value={kind}
+            onChange={event => setKind(event.currentTarget.value as Ad['kind'])}>
             <option value="image">Image</option><option value="video">Video</option>
           </select></label>
           <div className="ad-manager-numbers">
             <label>Chip reward<input name="reward" type="number" min={1} max={10000}
               required defaultValue={current?.reward ?? 75} /></label>
-            <label>Minimum viewing time (seconds)<input name="view_seconds" type="number" min={3} max={300}
-              required defaultValue={current?.view_seconds ?? 5} /></label>
+            {kind === 'image' && <label>Minimum viewing time (seconds)
+              <input name="view_seconds" type="number" min={3} max={300}
+                required defaultValue={current?.view_seconds ?? 5} />
+            </label>}
           </div>
-          <label>{current ? 'Replace media (optional)' : 'Upload media'}
-            <input name="media" type="file" accept=".png,.jpg,.jpeg,.webp,.mp4,.webm" required={!current} />
+          <label>Destination link (optional)
+            <input name="destination_url" type="url" maxLength={200}
+              placeholder="https://example.com" defaultValue={current?.destination_url} />
           </label>
-          <p className="field-hint">Images up to 5 MB (PNG, JPEG, WebP). Videos up to 25 MB (MP4, WebM).</p>
+          <label>{current?.kind === kind ? 'Replace media (optional)' : 'Upload media'}
+            <input key={kind} name="media" type="file" required={current?.kind !== kind}
+              accept={kind === 'image' ? '.png,.jpg,.jpeg,.webp' : '.mp4,.webm'} />
+          </label>
+          <p className="field-hint">{kind === 'image' ? 'PNG, JPEG or WebP, up to 5 MB.'
+            : 'MP4 or WebM, up to 25 MB and 30 seconds. Players watch the full video.'}</p>
           {current && <a href={current.media_url} target="_blank" rel="noreferrer">Open current media</a>}
           <label className="ad-manager-check"><input name="active" type="checkbox" defaultChecked={current?.active} />
             Show this ad to players
@@ -182,10 +195,14 @@ function AdWorkspace({ initial, onDenied, onRefresh }: {
       </div>
       {ads.length ? <ul className="ad-list">{ads.map(ad => <li key={ad.id}>
         <div><strong>{ad.title}</strong>
-          <p className="field-hint">{ad.active ? 'Active' : 'Inactive'} · {ad.kind === 'image' ? 'Image' : 'Video'} · {ad.reward.toLocaleString()} chips · {ad.view_seconds}s minimum</p>
+          <p className="field-hint">{!ad.ready ? 'Video needs validation' : ad.active ? 'Active' : 'Inactive'}
+            {' · '}{ad.kind === 'image' ? `Image · ${ad.view_seconds}s minimum`
+              : ad.video_duration_ms ? `Video · ${(ad.video_duration_ms / 1000).toLocaleString()}s` : 'Video'}
+            {' · '}{ad.reward.toLocaleString()} chips</p>
         </div>
         <button className="button" disabled={pending} aria-label={`Edit ${ad.title}`} onClick={() => edit(ad)}>Edit</button>
       </li>)}</ul> : <p className="field-hint">No ads yet. Create one to get started.</p>}
     </section>
+    <AdAnalytics key={ads.map(ad => ad.revision).join('|')} />
   </>
 }

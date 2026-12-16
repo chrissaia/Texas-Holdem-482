@@ -70,19 +70,19 @@ test('uploaded image must load and viewing time must elapse before the wallet up
   expect(options).toMatchObject({ body: '{}', headers: { 'X-CSRFToken': 'csrf' } })
 })
 
-test('video requires completion in addition to viewing time, and claim errors surface', async () => {
-  const videoAd = { ...ad, kind: 'video', media_url: '/media/rewarded-ads/example.mp4' }
+test('video only shows completion guidance and links to the advertiser', async () => {
+  const videoAd = { ...ad, kind: 'video', media_url: '/media/rewarded-ads/example.mp4',
+    view_seconds: null, destination_url: 'https://example.com/game' }
   setup(url => url === base ? json({ ads: [videoAd], csrf_token: 'csrf', daily_limit: 3, remaining: 3 })
     : url.endsWith('/start/') ? json({ ...videoAd, token: 'video' }) : json({ detail: 'This ad changed.' }, 409))
   fireEvent.click(await screen.findByRole('button', { name: 'View Campus Poker Club' }))
   const video = await screen.findByLabelText(ad.title)
   expect(video.tagName).toBe('VIDEO')
-  vi.useFakeTimers()
   fireEvent.play(video)
-  act(() => { vi.advanceTimersByTime(3000) })
+  expect(screen.getByText('Finish the video to claim.')).toBeVisible()
+  expect(screen.getByRole('link', { name: 'Visit advertiser' })).toHaveAttribute('href', videoAd.destination_url)
   expect(screen.getByRole('button', { name: 'Claim ad reward' })).toBeDisabled()
   fireEvent.ended(video)
-  vi.useRealTimers()
   fireEvent.click(screen.getByRole('button', { name: 'Claim ad reward' }))
   expect(await screen.findByRole('alert')).toHaveTextContent('This ad changed.')
 })

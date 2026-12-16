@@ -30,7 +30,7 @@ compose.yaml              Local PostgreSQL, Redis, backend, frontend services
 
 ## Prerequisites
 
-Docker Desktop with Compose is sufficient for the full container workflow. For native application development, also install Python 3.13 and Node 22 (22.12 or newer) with npm. PostgreSQL runs in Docker; no host PostgreSQL install is required. This Compose setup uses development servers and is for local development.
+Docker Desktop with Compose is sufficient for the full container workflow. For native application development, also install Python 3.13, Node 22 (22.12 or newer) with npm, and FFmpeg on your PATH for video ad validation and tests. PostgreSQL runs in Docker; no host PostgreSQL install is required. This Compose setup uses development servers and is for local development.
 
 ## Quick start: everything in Docker
 

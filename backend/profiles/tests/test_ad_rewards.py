@@ -66,6 +66,20 @@ def test_claim_time_ownership_replay_and_balance(registered_client, registered_u
     assert post(registered_client, f"{catalog[0].pk}/start/").status_code == 409
 
 
+def test_video_claim_uses_verified_duration(registered_client):
+    ad = RewardedAd.objects.create(
+        title="Video", kind="video", media="video.mp4", reward=50, active=True,
+        video_duration_ms=5100, destination_url="https://example.com/game",
+    )
+    result = post(registered_client, f"{ad.pk}/start/")
+    assert result.status_code == 200
+    assert result.data["view_seconds"] is None
+    assert result.data["destination_url"] == ad.destination_url
+    claim = f"claim/{result.data['token']}/"
+    assert post(registered_client, claim, NOW + timedelta(milliseconds=5099)).status_code == 409
+    assert post(registered_client, claim, NOW + timedelta(milliseconds=5100)).data["awarded"] == 50
+
+
 def test_daily_limit_and_reset(registered_client, catalog):
     for ad in catalog[:DAILY_LIMIT]:
         assert post(registered_client, begin(registered_client, ad), NOW + timedelta(seconds=5)).status_code == 200
@@ -125,8 +139,8 @@ def test_csrf_untrusted_input_and_balance_limit(registered_client, registered_us
     ("image", "poster.png", None, True),
     ("image", "poster.jpg", None, False),
     ("image", "poster.png", b"bad", False),
-    ("video", "spot.mp4", b"\x00\x00\x00\x18ftypmp42", True),
-    ("video", "spot.webm", bytes.fromhex("1a45dfa3"), True),
+    ("video", "spot.mp4", b"\x00\x00\x00\x18ftypmp42", False),
+    ("video", "spot.webm", bytes.fromhex("1a45dfa3"), False),
     ("video", "spot.mp4", b"bad", False),
     ("video", "spot.html", b"\x00\x00\x00\x18ftypmp42", False),
 ])

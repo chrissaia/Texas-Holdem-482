@@ -32,6 +32,17 @@ def completed_today(user, day):
     return AdView.objects.filter(user=user, day=day, completed_at__isnull=False)
 
 
+def published_ads():
+    return RewardedAd.objects.filter(active=True).exclude(
+        kind=RewardedAd.Kind.VIDEO, video_duration_ms__isnull=True,
+    )
+
+
+def ad_media(ad):
+    return {"title": ad.title, "kind": ad.kind, "media_url": ad.media.url,
+            "view_seconds": ad.view_seconds, "destination_url": ad.destination_url}
+
+
 def locked_player(request):
     user = get_object_or_404(get_user_model().objects.select_for_update(), pk=request.user.pk)
     if not user.is_active:
@@ -54,9 +65,8 @@ def ads(request):
         "csrf_token": get_token(request),
         "daily_limit": limit,
         "remaining": max(0, limit - len(completed)),
-        "ads": [{"id": ad.pk, "title": ad.title, "kind": ad.kind, "media_url": ad.media.url,
-                 "reward": ad.reward, "view_seconds": ad.view_seconds, "claimed": ad.pk in completed}
-                for ad in RewardedAd.objects.filter(active=True).order_by("pk")],
+        "ads": [{"id": ad.pk, **ad_media(ad), "reward": ad.reward, "claimed": ad.pk in completed}
+                for ad in published_ads().order_by("pk")],
     })
 
 
@@ -67,7 +77,7 @@ def ads(request):
 def start(request, pk):
     empty_body(request)
     user = locked_player(request)
-    ad = get_object_or_404(RewardedAd.objects.select_for_update(), pk=pk, active=True)
+    ad = get_object_or_404(published_ads().select_for_update(), pk=pk)
     now = timezone.now()
     day = now.astimezone(UTC).date()
     completed = completed_today(user, day)
@@ -79,8 +89,7 @@ def start(request, pk):
     view, _ = AdView.objects.update_or_create(user=user, ad=ad, day=day, defaults={
         "token": uuid4(), "started_at": now, "ad_revision": ad.updated_at,
     })
-    return Response({"token": view.token, "view_seconds": ad.view_seconds, "kind": ad.kind,
-                     "media_url": ad.media.url, "title": ad.title})
+    return Response({"token": view.token, **ad_media(ad)})
 
 
 @never_cache
@@ -96,10 +105,12 @@ def claim(request, token):
     ad = RewardedAd.objects.select_for_update().get(pk=view.ad_id)
     now = timezone.now()
     elapsed = now - view.started_at
-    if (not ad.active or ad.updated_at != view.ad_revision or elapsed >= VIEW_LIFETIME
+    if (not ad.active or not ad.is_ready or ad.updated_at != view.ad_revision or elapsed >= VIEW_LIFETIME
             or view.day != now.astimezone(UTC).date()):
         raise AdConflict("This ad session expired or the ad changed. Refresh and start again.")
-    if elapsed < timedelta(seconds=ad.view_seconds):
+    required = (timedelta(milliseconds=ad.video_duration_ms) if ad.kind == RewardedAd.Kind.VIDEO
+                else timedelta(seconds=ad.view_seconds))
+    if elapsed < required:
         raise AdConflict("Keep the ad open until the required viewing time has passed.")
     if completed_today(user, view.day).count() >= daily_limit():
         raise AdConflict("You have reached today's ad reward limit.")

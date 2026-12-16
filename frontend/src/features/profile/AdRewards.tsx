@@ -4,7 +4,10 @@ import { useProfile } from './context'
 import './ad-rewards.css'
 import type { Profile } from './types'
 
-type Media = { title: string; kind: 'image' | 'video'; media_url: string; view_seconds: number }
+type Media = {
+  title: string; kind: 'image' | 'video'; media_url: string;
+  view_seconds: number | null; destination_url: string
+}
 type Ad = Media & { id: number; reward: number; claimed: boolean }
 type Catalog = { csrf_token: string; daily_limit: number; remaining: number; ads: Ad[] }
 type Playback = Media & { id: number; token: string }
@@ -24,11 +27,11 @@ function AdPlayback({ ad, onClaim, onCancel, pending }: {
   const [loaded, setLoaded] = useState(false)
   const [ended, setEnded] = useState(false)
   const [error, setError] = useState(false)
-  const [remaining, setRemaining] = useState(ad.view_seconds)
+  const [remaining, setRemaining] = useState(ad.kind === 'image' ? ad.view_seconds ?? 0 : 0)
   const watchedUntil = useRef(0)
 
   useEffect(() => {
-    if (!loaded || error) return
+    if (!loaded || error || ad.kind !== 'image' || ad.view_seconds === null) return
     const deadline = performance.now() + ad.view_seconds * 1000
     const timer = window.setInterval(() => {
       const seconds = Math.max(0, Math.ceil((deadline - performance.now()) / 1000))
@@ -36,7 +39,7 @@ function AdPlayback({ ad, onClaim, onCancel, pending }: {
       if (!seconds) window.clearInterval(timer)
     }, 250)
     return () => window.clearInterval(timer)
-  }, [loaded, error, ad.view_seconds])
+  }, [loaded, error, ad.kind, ad.view_seconds])
 
   return <div className="ad-playback">
     <h3>{ad.title}</h3>
@@ -59,6 +62,8 @@ function AdPlayback({ ad, onClaim, onCancel, pending }: {
     <div className="reward-actions">
       <button className="button primary" disabled={pending || error || !loaded || !!remaining || (ad.kind === 'video' && !ended)}
         onClick={onClaim}>{pending ? 'Claiming…' : 'Claim ad reward'}</button>
+      {ad.destination_url && <a className="button" href={ad.destination_url}
+        target="_blank" rel="noopener noreferrer">Visit advertiser</a>}
       <button className="button" disabled={pending} onClick={onCancel}>Close ad</button>
     </div>
   </div>
@@ -159,7 +164,8 @@ export function AdRewards({ placement = 'rewards' }: { placement?: 'lobby' | 're
       <div>
         <p className="eyebrow">Sponsored</p>
         <h2>{featured.title}</h2>
-        <p className="field-hint">{featured.kind === 'video' ? 'Video' : 'Image'} · {featured.view_seconds}s minimum</p>
+        <p className="field-hint">{featured.kind === 'video' ? 'Watch the full video'
+          : `Image · ${featured.view_seconds}s minimum`}</p>
       </div>
       <button className="button" disabled={pending} onClick={() => start(featured)}>
         View ad · Earn {featured.reward.toLocaleString()} chips
@@ -172,11 +178,17 @@ export function AdRewards({ placement = 'rewards' }: { placement?: 'lobby' | 're
         {!!catalog.ads.length && !catalog.remaining && <p>You’ve reached today’s ad reward limit.</p>}
         {!!catalog.ads.length && <ul className="ad-list">{catalog.ads.map(ad => <li key={ad.id}>
           <div><strong>{ad.title}</strong><p className="field-hint">
-            {ad.kind === 'video' ? 'Video' : 'Image'} · {ad.view_seconds}s minimum · +{ad.reward.toLocaleString()} chips
+            {ad.kind === 'video' ? 'Watch the full video' : `Image · ${ad.view_seconds}s minimum`}
+            {' · +'}{ad.reward.toLocaleString()} chips
           </p></div>
-          <button className="button" disabled={pending || ad.claimed || !catalog.remaining}
-            aria-label={ad.claimed ? `${ad.title} claimed today` : `View ${ad.title}`}
-            onClick={() => start(ad)}>{ad.claimed ? 'Claimed today' : 'View ad'}</button>
+          <div className="reward-actions">
+            {ad.destination_url && <a className="button" href={ad.destination_url}
+              aria-label={`Visit advertiser for ${ad.title}`}
+              target="_blank" rel="noopener noreferrer">Visit advertiser</a>}
+            <button className="button" disabled={pending || ad.claimed || !catalog.remaining}
+              aria-label={ad.claimed ? `${ad.title} claimed today` : `View ${ad.title}`}
+              onClick={() => start(ad)}>{ad.claimed ? 'Claimed today' : 'View ad'}</button>
+          </div>
         </li>)}</ul>}
       </>}
       {(catalog || error) && <button className="text-button" disabled={pending} onClick={refresh}>Refresh ads</button>}
