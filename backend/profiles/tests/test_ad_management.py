@@ -77,6 +77,14 @@ def test_media_validation_and_csrf(rivr_admin_client):
     assert rivr_admin_client.post(MANAGE + "1/", fields(), format="multipart").status_code == 403
 
 
+def test_ad_upload_requires_configured_production_storage(rivr_admin_client, settings):
+    settings.MEDIA_UPLOADS_ENABLED = False
+    response = rivr_admin_client.post(MANAGE, fields(media=picture()), format="multipart")
+    assert response.status_code == 400
+    assert "storage is configured" in response.data["media"][0]
+    assert not RewardedAd.objects.exists()
+
+
 def test_policy_updates_player_limit(rivr_admin_client, registered_client):
     endpoint = MANAGE + "policy/"
     for payload in ({}, {"daily_limit": True}, {"daily_limit": 31}, {"daily_limit": "5"}):

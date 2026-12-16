@@ -2,6 +2,7 @@
 .git
 .env
 **/.env
+**/.env.*
 **/.venv
 **/node_modules
 **/dist
@@ -12,6 +13,8 @@
 **/.coverage
 **/.coverage.*
 **/coverage.json
+**/coverage.xml
+**/test-results.xml
 docs/reference
 
 backend/media

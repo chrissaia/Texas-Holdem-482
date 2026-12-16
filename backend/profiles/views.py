@@ -1,5 +1,6 @@
 """Http endpoints, permission checks and response construction for avatar storage and virtual-chip rewards."""
 
+from django.conf import settings
 from django.middleware.csrf import get_token
 from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import ensure_csrf_cookie
@@ -44,6 +45,8 @@ def profile(request):
 @parser_classes([MultiPartParser, FormParser])
 def avatar(request):
     """Validate an avatar upload and replace the current account image."""
+    if not settings.MEDIA_UPLOADS_ENABLED:
+        return Response({"detail": "Avatar uploads are unavailable until media storage is configured."}, status=503)
     if set(request.data) != {"avatar"} or len(request.FILES.getlist("avatar")) != 1:
         raise ValidationError({"avatar": ["Supply exactly one avatar image and no other fields."]})
     upload = request.FILES["avatar"]

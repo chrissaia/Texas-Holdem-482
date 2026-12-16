@@ -5,6 +5,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import pytest
+from botocore.exceptions import ClientError
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.urls import reverse
@@ -97,6 +98,15 @@ def test_unknown_fields_multiple_files_and_csrf(registered_client, registered_us
     assert client.post(reverse('profiles:avatar'), {'avatar':image_file()}, format='multipart').status_code == 403
 
 
+def test_upload_is_unavailable_until_production_storage_is_configured(registered_client, registered_user, settings):
+    settings.MEDIA_UPLOADS_ENABLED = False
+    response = registered_client.post(reverse('profiles:avatar'), {'avatar': image_file()}, format='multipart')
+    assert response.status_code == 503
+    registered_user.refresh_from_db()
+    assert not registered_user.avatar
+    assert not list(settings.MEDIA_ROOT.iterdir())
+
+
 def test_uploaded_metadata_is_removed(registered_client, registered_user):
     """Verify that uploaded metadata is removed."""
     output = BytesIO()
@@ -120,11 +130,17 @@ def test_decompression_bomb_is_rejected(registered_client, monkeypatch):
     assert response.status_code == 400
 
 
-def test_replaced_file_cleanup_failure_does_not_undo_success(registered_client, registered_user, django_capture_on_commit_callbacks):
+@pytest.mark.parametrize('storage_error', [
+    OSError('storage unavailable'),
+    ClientError({'Error': {'Code': 'AccessDenied'}}, 'DeleteObject'),
+])
+def test_replaced_file_cleanup_failure_does_not_undo_success(
+    registered_client, registered_user, django_capture_on_commit_callbacks, storage_error,
+):
     """Verify that replaced file cleanup failure does not undo success."""
     registered_client.post(reverse('profiles:avatar'), {'avatar':image_file()}, format='multipart')
     storage = get_user_model()._meta.get_field('avatar').storage
-    with patch.object(storage, 'delete', side_effect=OSError('storage unavailable')):
+    with patch.object(storage, 'delete', side_effect=storage_error):
         with django_capture_on_commit_callbacks(execute=True):
             response = registered_client.post(reverse('profiles:avatar'), {'avatar':image_file()}, format='multipart')
     assert response.status_code == 200

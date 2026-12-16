@@ -1,0 +1,86 @@
+# Select the deployment branch when connecting the Blueprint in Render.
+services:
+  - type: web
+    name: rivr-web
+    runtime: docker
+    region: ohio
+    plan: 0.5c-512mb
+    dockerfilePath: ./Dockerfile.production
+    autoDeployTrigger: "off"
+    preDeployCommand: python manage.py migrate --noinput
+    healthCheckPath: /api/health/
+    envVars:
+      - fromGroup: rivr-runtime
+      - key: DATABASE_URL
+        fromDatabase:
+          name: rivr-postgres
+          property: connectionString
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: rivr-redis
+          property: connectionString
+
+  - type: worker
+    name: rivr-turn-worker
+    runtime: docker
+    region: ohio
+    plan: 0.5c-512mb
+    dockerfilePath: ./Dockerfile.production
+    autoDeployTrigger: "off"
+    dockerCommand: sh config/start_render_worker.sh watch_poker_turns
+    envVars:
+      - fromGroup: rivr-runtime
+      - key: DATABASE_URL
+        fromDatabase:
+          name: rivr-postgres
+          property: connectionString
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: rivr-redis
+          property: connectionString
+
+  - type: worker
+    name: rivr-cleanup-worker
+    runtime: docker
+    region: ohio
+    plan: 0.5c-512mb
+    dockerfilePath: ./Dockerfile.production
+    autoDeployTrigger: "off"
+    dockerCommand: sh config/start_render_worker.sh cleanup_poker_tables
+    envVars:
+      - fromGroup: rivr-runtime
+      - key: DATABASE_URL
+        fromDatabase:
+          name: rivr-postgres
+          property: connectionString
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: rivr-redis
+          property: connectionString
+
+  - type: keyvalue
+    name: rivr-redis
+    region: ohio
+    plan: 256mb
+    ipAllowList: []
+
+databases:
+  - name: rivr-postgres
+    databaseName: rivr
+    user: rivr
+    region: ohio
+    plan: 0.1c-256mb
+    postgresMajorVersion: "18"
+    diskSizeGB: 1
+    ipAllowList: []
+
+envVarGroups:
+  - name: rivr-runtime
+    envVars:
+      - key: DJANGO_PRODUCTION
+        value: "true"
+      - key: DJANGO_SECRET_KEY
+        generateValue: true

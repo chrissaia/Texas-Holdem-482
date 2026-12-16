@@ -111,6 +111,11 @@ The backend loads the root `.env` automatically. Vite proxies `/api`, `/admin`, 
 
 If port 5433 is occupied, change `POSTGRES_PORT` in `.env` and recreate the database container with `docker compose up -d db`. Native Django reads the same port; container Django always uses `db:5432`.
 
+## Deploy to Render
+
+The [Render deployment guide](docs/development/render-deployment.md) covers the Blueprint,
+deployment order, media storage, expected cost, and live verification.
+
 ## Tests and checks
 
 Container workflow:

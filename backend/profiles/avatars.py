@@ -4,6 +4,7 @@ import logging
 import warnings
 from uuid import uuid4
 
+from botocore.exceptions import BotoCoreError, ClientError
 from django.contrib.auth import get_user_model
 from django.core.files.base import ContentFile
 from django.db import transaction
@@ -46,7 +47,7 @@ def delete_old_avatar(storage, name):
     """Delete old avatar."""
     try:
         storage.delete(name)
-    except OSError:
+    except (OSError, BotoCoreError, ClientError):
         # The new avatar is already committed; a cleanup failure must not undo success.
         logger.exception("Could not remove replaced avatar")
 

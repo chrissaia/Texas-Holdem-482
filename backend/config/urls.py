@@ -3,9 +3,9 @@
 from django.contrib import admin
 from django.conf import settings
 from django.conf.urls.static import static
-from django.urls import include, path
+from django.urls import include, path, re_path
 
-from core.views import health
+from core.views import frontend, health
 
 from progression.views import collection
 from progression.leaderboard import LeaderboardView
@@ -25,3 +25,6 @@ urlpatterns = [
 
 if settings.DEBUG:
     urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)
+
+if settings.PRODUCTION:
+    urlpatterns += [re_path(r"^(?!(?:api|admin|ws|static|media)(?:/|$)).*$", frontend)]

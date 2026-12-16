@@ -1,6 +1,7 @@
 from pathlib import PurePath
 
 from django import forms
+from django.conf import settings
 from PIL import Image, UnidentifiedImageError
 
 from .models import RewardedAd
@@ -18,6 +19,9 @@ class RewardedAdForm(forms.ModelForm):
         if not upload:
             if self.instance.pk and kind and kind != self.instance.kind:
                 self.add_error("media", "Upload replacement media when changing the format.")
+            return data
+        if not settings.MEDIA_UPLOADS_ENABLED:
+            self.add_error("media", "Media uploads are unavailable until storage is configured.")
             return data
         if not kind:
             return data
@@ -43,4 +47,10 @@ class RewardedAdForm(forms.ModelForm):
 
         if not valid:
             self.add_error("media", "Use a PNG, JPEG or WebP image up to 5 MB and 4096 px, or an MP4/WebM video up to 25 MB.")
+        else:
+            # Object storage uses the uploaded content type when serving the file.
+            upload.content_type = {
+                ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
+                ".webp": "image/webp", ".mp4": "video/mp4", ".webm": "video/webm",
+            }[extension]
         return data
