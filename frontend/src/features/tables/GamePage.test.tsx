@@ -228,6 +228,11 @@ test('Leave After Hand queues a request and lets the player finish their turn', 
     if (init?.method === 'POST') {
       return Promise.resolve(response({
         cash_out: { seat_id: 31, chips: 95, is_practice: false }, chip_balance: 995, viewer_id: 10,
+        last_hand: {
+          number: 4, pot: 120,
+          winners: [{ user_id: 20, username: 'Bot Charlie', amount: 120, hand: null }],
+          board: ['2s', '3h', '4d', '7c', '8h'],
+        },
       }))
     }
     return Promise.resolve(response({
@@ -236,9 +241,16 @@ test('Leave After Hand queues a request and lets the player finish their turn', 
   })
   vi.stubGlobal('fetch', fetch)
   renderGame()
+  await screen.findByText('Live updates on')
+  const leaveButton = await screen.findByRole('button', { name: 'Leave After Hand' })
+  vi.useFakeTimers()
 
-  fireEvent.click(await screen.findByRole('button', { name: 'Leave After Hand' }))
-  expect(await screen.findByText(/Play your hand as usual/)).toBeVisible()
+  await act(async () => {
+    fireEvent.click(leaveButton)
+    await Promise.resolve()
+    await Promise.resolve()
+  })
+  expect(screen.getByText(/Play your hand as usual/)).toBeVisible()
   expect(screen.getByRole('button', { name: 'Leaving After Hand' })).toBeDisabled()
   expect(screen.getByRole('button', { name: 'Call 5' })).toBeEnabled()
   expect(fetch.mock.calls.filter(([, init]) => init?.method === 'DELETE')).toEqual([
@@ -248,8 +260,15 @@ test('Leave After Hand queues a request and lets the player finish their turn', 
     })],
   ])
 
-  fireEvent.click(screen.getByRole('button', { name: 'Fold' }))
-  expect(await screen.findByRole('heading', { name: 'Play Poker' })).toBeVisible()
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Fold' }))
+    await Promise.resolve()
+    await Promise.resolve()
+  })
+  expect(screen.getByRole('region', { name: 'Hand #4 result' })).toHaveTextContent('Bot Charlie won 120 chips')
+  expect(screen.queryByRole('heading', { name: 'Play Poker' })).not.toBeInTheDocument()
+  await act(async () => { await vi.advanceTimersByTimeAsync(2800) })
+  expect(screen.getByRole('heading', { name: 'Play Poker' })).toBeVisible()
 })
 
 test('reloading the game can recover a completed cash-out without writing again', async () => {

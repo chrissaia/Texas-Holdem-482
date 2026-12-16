@@ -103,6 +103,7 @@ export type CashOutResponse = {
   cash_out: CashOutReceipt
   chip_balance: number
   viewer_id?: number
+  last_hand?: HandResultSummary | null
 }
 
 export type CashOutResult = CashOutResponse & { viewer_id: number }

@@ -580,6 +580,7 @@ def _game_payload(table, viewer_id, *, include_cash_out=False,
         if include_cash_out:
             completed = latest_cash_out(table, viewer_id)
             if completed is not None:
+                completed["last_hand"] = _summary(last)
                 return completed
         raise PermissionDenied("Join this table before opening the game.")
 

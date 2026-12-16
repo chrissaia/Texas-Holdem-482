@@ -375,6 +375,8 @@ def test_queued_cash_out_waits_for_showdown_and_credits_winner_and_loser():
         action = client.post(reverse("tables:game-action", args=[table.pk]), {"action": "check"}, format="json")
         assert action.status_code == 200
     assert "cash_out" in action.data
+    assert action.data["last_hand"]["number"] == hand.hand_number
+    assert action.data["last_hand"]["board"] == hand.board
     assert not TableSeat.objects.filter(table=table).exists()
     assert PokerHand.objects.filter(table=table).count() == 1
     hand.refresh_from_db()
@@ -384,6 +386,7 @@ def test_queued_cash_out_waits_for_showdown_and_credits_winner_and_loser():
         client, seat_id = clients_and_seats[participant.user_id]
         refreshed = client.get(reverse("tables:game", args=[table.pk]))
         assert refreshed.data["cash_out"] == {"seat_id": seat_id, "chips": amount, "is_practice": False}
+        assert refreshed.data["last_hand"]["number"] == hand.hand_number
         assert "game" not in refreshed.data
         assert client.get(reverse("profiles:profile")).data["chip_balance"] == amount
 

@@ -6,7 +6,7 @@ import { changeSeat, gameUpdatesUrl, getGame, rebuySeat, submitGameAction, resum
 import { GameHints } from './GameHints'
 import { actionLabel, chips, STREET_NAMES, useGameActions } from './gameActions'
 import { readHintsPreference, saveHintsPreference } from './hintsPreference'
-import type { ActivePokerGame, GameActionEvent, GamePlayer, GameState, HandResultSummary } from './types'
+import type { ActivePokerGame, CashOutResponse, GameActionEvent, GamePlayer, GameState, HandResultSummary } from './types'
 import { useCashOut } from './useCashOut'
 import './game.css'
 
@@ -431,7 +431,10 @@ export function GamePage() {
   const { walletBalance, refresh: refreshProfile, syncWallet } = useProfile()
   const [state, setState] = useState<GameState | null>(null)
   const [tableResult, setTableResult] = useState<HandResultSummary | null>(null)
+  const [cashOutAfterResult, setCashOutAfterResult] = useState<CashOutResponse | null>(null)
   const lastSeenHand = useRef<number | null>(null)
+  const hasLoadedGameState = useRef(false)
+  const cashOutPending = useRef(false)
   const [error, setError] = useState('')
   const [leaveError, setLeaveError] = useState('')
   const [rebuyError, setRebuyError] = useState('')
@@ -456,14 +459,38 @@ export function GamePage() {
       refreshProfile()
     }
     lastSeenHand.current = completed
+    hasLoadedGameState.current = true
     setState(value)
   }, [refreshProfile])
+
+  const handleCashOut = useCallback((value: CashOutResponse) => {
+    if (cashOutPending.current) return
+    const result = value.last_hand
+    if (
+      hasLoadedGameState.current && result
+      && result.number > (lastSeenHand.current ?? 0)
+    ) {
+      cashOutPending.current = true
+      lastSeenHand.current = result.number
+      setTableResult(result)
+      setState(current => current ? { ...current, last_hand: result } : current)
+      setCashOutAfterResult(value)
+      return
+    }
+    finishCashOut(value)
+  }, [finishCashOut])
 
   useEffect(() => {
     if (!tableResult) return
     const timer = window.setTimeout(() => setTableResult(null), 2800)
     return () => window.clearTimeout(timer)
   }, [tableResult])
+
+  useEffect(() => {
+    if (!cashOutAfterResult) return
+    const timer = window.setTimeout(() => finishCashOut(cashOutAfterResult), 2800)
+    return () => window.clearTimeout(timer)
+  }, [cashOutAfterResult, finishCashOut])
 
   const requestRefresh = useCallback(() => {
     // Finish the current read before catching up on more signals.
@@ -480,7 +507,7 @@ export function GamePage() {
       .then(value => {
         if (active) {
           if ('cash_out' in value) {
-            finishCashOut(value)
+            handleCashOut(value)
             return
           }
           showSnapshot(value)
@@ -512,7 +539,7 @@ export function GamePage() {
         else setRequestAttempt(latestAttempt.current)
       })
     return () => { active = false }
-  }, [id, requestAttempt, cursor, addPage, requestRefresh, finishCashOut, showSnapshot])
+  }, [id, requestAttempt, cursor, addPage, requestRefresh, handleCashOut, showSnapshot])
 
   useEffect(() => {
     if (!hasGameAccess || typeof WebSocket === 'undefined') return
@@ -596,7 +623,7 @@ export function GamePage() {
       const turn = game?.turn_started_at ? { hand_id: game.id, turn_started_at: game.turn_started_at } : undefined
       const value = await submitGameAction(id, action, state.csrf_token, raiseTo, turn)
       if ('cash_out' in value) {
-        finishCashOut(value)
+        handleCashOut(value)
         return
       }
       showSnapshot(value)
@@ -621,7 +648,7 @@ export function GamePage() {
     setError('')
     try {
       const value = await resumeGamePlay(id, state.csrf_token)
-      if ('cash_out' in value) finishCashOut(value)
+      if ('cash_out' in value) handleCashOut(value)
       else {
         showSnapshot(value)
         if (cursor.current !== null) requestRefresh()
