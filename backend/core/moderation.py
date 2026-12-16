@@ -96,7 +96,9 @@ class UsersView(StaffView):
     def get(self, request):
         require(request.user, "accounts.view_user")
         values = query(request, {"all", "active", "suspended"})
-        rows = get_user_model().objects.filter(username__icontains=values["q"]).order_by("username", "pk")
+        rows = get_user_model().objects.filter(
+            is_bot=False, username__icontains=values["q"],
+        ).order_by("username", "pk")
         if values["state"] != "all":
             rows = rows.filter(is_active=values["state"] == "active")
         return Response(page_data(rows, values["page"], user_data))
@@ -137,7 +139,9 @@ class UserActionView(StaffView):
         values = change_data(request)
         if values["action"] not in {"suspend", "reactivate"}:
             raise ValidationError("Choose suspend or reactivate.")
-        user = get_object_or_404(get_user_model().objects.select_for_update(), pk=pk)
+        user = get_object_or_404(
+            get_user_model().objects.select_for_update().filter(is_bot=False), pk=pk,
+        )
         if user.pk == request.user.pk or user.is_staff or user.is_superuser:
             raise Conflict("Your own account and administrator accounts are protected.")
         before = "active" if user.is_active else "suspended"

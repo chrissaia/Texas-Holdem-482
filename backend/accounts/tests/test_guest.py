@@ -20,7 +20,7 @@ def test_guest_picks_name_without_account():
     assert response.data["state"] == "guest"
     assert response.data["user"] is None
     assert response.data["guest"] == {"name": "Lucky Seven"}
-    assert not get_user_model().objects.exists()
+    assert not get_user_model().objects.filter(is_bot=False).exists()
     assert client.get(SESSION).data["guest"] == {"name": "Lucky Seven"}
 
 

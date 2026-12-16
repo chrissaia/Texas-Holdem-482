@@ -43,4 +43,9 @@ export type TableChat = {
   csrf_token: string
 }
 
-export type Sent<T> = { message: T; csrf_token: string }
+export type Sent<T> = {
+  message: T
+  reply?: T
+  chip_reward?: { amount: number; chip_balance: number }
+  csrf_token: string
+}

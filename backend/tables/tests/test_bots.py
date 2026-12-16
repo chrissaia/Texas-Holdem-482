@@ -324,7 +324,7 @@ def test_bot_reserve_limits_funding_and_failed_creation_rolls_back(registered_us
     assert "bot_count" in result.data
     assert not PokerTable.objects.exists()
     assert not BotTableFunding.objects.exists()
-    assert not get_user_model().objects.filter(is_bot=True).exists()
+    assert not get_user_model().objects.filter(is_bot=True).exclude(username="kingrocha").exists()
     assert BotChipPool.objects.get(pk=1).balance == 499
 
 

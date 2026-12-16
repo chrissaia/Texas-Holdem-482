@@ -8,6 +8,7 @@ from rest_framework.test import APIClient
 from conftest import TEST_PASSWORD, csrf_client, sign_in
 from friends import services
 from friends.models import Friendship
+from messaging.models import DirectMessage
 
 pytestmark = pytest.mark.django_db
 
@@ -114,6 +115,19 @@ def test_username_lookup_ignores_case(bob, alice_client):
     """Verify that username lookup ignores case."""
     response = alice_client.post(SEND, {"username": "BOB"}, format="json")
     assert response.status_code == 201
+
+
+def test_requesting_kingrocha_automatically_accepts_the_friendship(alice, alice_client):
+    kingrocha = get_user_model().objects.get(username="kingrocha", is_bot=True)
+    search = alice_client.get(reverse("friends:search"), {"q": "KingRocha"})
+    response = alice_client.post(SEND, {"username": "kingrocha"}, format="json")
+
+    assert [row["username"] for row in search.data["results"]] == ["kingrocha"]
+    assert response.status_code == 200
+    assert usernames(response.data["friends"]) == ["kingrocha"]
+    assert response.data["incoming"] == response.data["outgoing"] == []
+    assert Friendship.objects.get(from_user=alice, to_user=kingrocha).status == Friendship.Status.ACCEPTED
+    assert DirectMessage.objects.get(sender=kingrocha, recipient=alice).body == "what do you want?"
 
 
 @pytest.mark.parametrize(

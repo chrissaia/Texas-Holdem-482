@@ -53,7 +53,7 @@ def test_guest_acceptance_lasts_for_the_session_only(guest_client):
     assert response.status_code == 200
     assert response.data["state"] == "guest"
     assert response.data["disclaimer_accepted"] is True
-    assert get_user_model().objects.count() == 0
+    assert get_user_model().objects.filter(is_bot=False).count() == 0
 
     # Logging out ends the guest session and its acceptance.
     after = guest_client.post(reverse("accounts:logout"), {}, format="json")

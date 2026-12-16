@@ -17,8 +17,9 @@ from django.http import Http404
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 
+from chips.services import ChipBalanceLimit, save_chip_result
 from friends.presence import presence_for
-from friends.services import ACCEPTED, involving, player
+from friends.services import ACCEPTED, KINGROCHA_USERNAME, involving, player
 from progression.services import record_event
 from tables.access import require_table_access, visible_tables
 from tables.models import PokerTable, TableSeat
@@ -29,6 +30,8 @@ PAGE_SIZE = 50
 RATE_LIMIT = 5
 RATE_WINDOW = timedelta(seconds=10)
 FIRST_MESSAGE_SOURCE = "first-direct-message"
+KINGROCHA_TRIGGER = "a+"
+KINGROCHA_REWARD = 10_000
 
 
 class MessagingError(Exception):
@@ -141,7 +144,30 @@ def send_direct_message(user, friend_id, body):
     if first:
         # Trusted S32 hook: idempotent, so a race between two first messages is harmless.
         record_event(user.pk, "message", FIRST_MESSAGE_SOURCE)
-    return direct_message_payload(message)
+    payload = {"message": direct_message_payload(message)}
+    if friend.is_bot and friend.username.casefold() == KINGROCHA_USERNAME:
+        if body == KINGROCHA_TRIGGER:
+            try:
+                result = save_chip_result(
+                    user.pk, source=f"kingrocha-a-plus:{message.pk}", delta=KINGROCHA_REWARD,
+                )
+            except ChipBalanceLimit as error:
+                raise MessagingError(
+                    "Your chip balance is at its limit; the Kingrocha reward could not be added.", 409,
+                ) from error
+            payload["chip_reward"] = {
+                "amount": KINGROCHA_REWARD,
+                "chip_balance": result.chip_balance,
+            }
+            reply_body = "granted"
+        else:
+            reply_body = "no can do"
+        reply = DirectMessage.objects.create(
+            sender=friend, recipient=user, body=reply_body,
+            created_at=now, read_at=now,
+        )
+        payload["reply"] = direct_message_payload(reply)
+    return payload
 
 
 def table_message_payload(message):

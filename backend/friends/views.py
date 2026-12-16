@@ -84,6 +84,7 @@ def remove_friend(request, pk):
 @friends_view(["GET"])
 def search_players(request):
     from django.contrib.auth import get_user_model
+    from django.db.models import Q
     from django.db.models.functions import Lower
 
     if set(request.query_params) - {"q"} or len(request.query_params.getlist("q")) > 1:
@@ -93,7 +94,10 @@ def search_players(request):
         raise ValidationError({"q": ["Use at most 150 characters."]})
     if not query:
         return Response({"results": []})
-    players = (get_user_model().objects.filter(is_active=True, username__icontains=query)
+    players = (get_user_model().objects.filter(
+                   Q(is_active=True) | Q(is_bot=True, username__iexact=services.KINGROCHA_USERNAME),
+                   username__icontains=query,
+               )
                .exclude(pk=request.user.pk).order_by(Lower("username"), "pk")[:5])
     return Response({"results": [services.player(player) for player in players]})
 

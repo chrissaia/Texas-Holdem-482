@@ -8,6 +8,7 @@ import type { FormEvent, KeyboardEvent } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { ApiError } from '../../api/client'
 import avatar38 from '../../assets/figma/friend-avatar-38.svg'
+import { useProfile } from '../profile/context'
 import type { Presence } from '../friends/types'
 import { MAX_MESSAGE_LENGTH, getConversation, getConversations, sendDirectMessage } from './api'
 import { LIST_POLL_MS, THREAD_POLL_MS } from './constants'
@@ -143,12 +144,14 @@ export function MessagesPage() {
 
 /** One open conversation: history, polling for new messages, read receipt and composer. */
 function Thread({ friendId, token, onChange }: { friendId: number; token: string; onChange: () => void }) {
+  const { syncWallet } = useProfile()
   const [messages, setMessages] = useState<DirectMessage[]>([])
   const [friend, setFriend] = useState<{ username: string; presence: Presence } | null>(null)
   const [csrf, setCsrf] = useState(token)
   const [missing, setMissing] = useState(false)
   const [draft, setDraft] = useState('')
   const [error, setError] = useState('')
+  const [rewardNotice, setRewardNotice] = useState('')
   const [sending, setSending] = useState(false)
   const lastId = useRef(0)
   const end = useRef<HTMLLIElement>(null)
@@ -183,12 +186,20 @@ function Thread({ friendId, token, onChange }: { friendId: number; token: string
     if (!body || sending) return
     setSending(true)
     setError('')
+    setRewardNotice('')
     try {
       const sent = await sendDirectMessage(friendId, body, csrf)
       setCsrf(sent.csrf_token)
-      setMessages((current) => mergeMessages(current, [sent.message]))
-      lastId.current = Math.max(lastId.current, sent.message.id)
+      const newMessages = sent.reply ? [sent.message, sent.reply] : [sent.message]
+      setMessages((current) => mergeMessages(current, newMessages))
+      lastId.current = Math.max(lastId.current, ...newMessages.map((message) => message.id))
       setDraft('')
+      if (sent.chip_reward) {
+        syncWallet?.(sent.message.sender.id, sent.chip_reward.chip_balance)
+        setRewardNotice(`Easter egg: +${sent.chip_reward.amount.toLocaleString()} chips!`)
+      } else {
+        setRewardNotice('')
+      }
       onChange()
     } catch (cause) {
       setError(sendError(cause))
@@ -220,6 +231,7 @@ function Thread({ friendId, token, onChange }: { friendId: number; token: string
         <div>
           <h2 id="thread-heading">{friend.username}</h2>
           <p className={`thread-presence ${friend.presence.status}`}>{presenceText(friend.presence)}</p>
+          {friend.username.toLowerCase() === 'kingrocha' && <p className="thread-presence">Automated game character</p>}
         </div>
         {friend.presence.table && (
           <Link className="button" to={`/tables/${friend.presence.table.id}`}>Join Table</Link>
@@ -254,6 +266,7 @@ function Thread({ friendId, token, onChange }: { friendId: number; token: string
           onKeyDown={onKeyDown}
         />
         {error && <p role="alert" className="field-error">{error}</p>}
+        {rewardNotice && <p role="status" className="field-hint">{rewardNotice}</p>}
         <div className="thread-composer-actions">
           <span className="field-hint">Enter to send · Shift + Enter for a new line · {draft.length}/{MAX_MESSAGE_LENGTH}</span>
           <button className="button primary" type="submit" disabled={sending || !draft.trim()}>

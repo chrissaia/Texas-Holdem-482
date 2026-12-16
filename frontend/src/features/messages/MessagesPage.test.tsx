@@ -8,6 +8,7 @@ import { afterEach, expect, test, vi } from 'vitest'
 import { THREAD_POLL_MS } from './constants'
 import { MessagesPage } from './MessagesPage'
 import type { ConversationSummary, DirectMessage } from './types'
+import { ProfileContext } from '../profile/context'
 
 const me = { id: 1, username: 'river' }
 const mira = { id: 2, username: 'Mira' }
@@ -22,21 +23,36 @@ const respond = (body: unknown, status = 200) => new Response(JSON.stringify(bod
 
 type Handler = (url: URL, init?: RequestInit) => Response | Promise<Response> | undefined
 
-function setup(handler: Handler = () => undefined, path = '/messages', list = [summary(mira, msg(5), 2), summary(theo, null)]) {
+function setup(
+  handler: Handler = () => undefined,
+  path = '/messages',
+  list = [summary(mira, msg(5), 2), summary(theo, null)],
+  syncWallet = vi.fn(),
+) {
   const fetch = vi.fn().mockImplementation((input: string, init?: RequestInit) => {
     const url = new URL(input, 'http://localhost')
     const custom = handler(url, init)
     if (custom) return Promise.resolve(custom)
     if (url.pathname === '/api/messages/') return Promise.resolve(respond({ conversations: list, unread_count: 2, csrf_token: 'list-csrf' }))
-    const friend = url.pathname.includes('/3/') ? theo : mira
+    const friendId = Number(url.pathname.match(/^\/api\/messages\/(\d+)\//)?.[1])
+    const friend = list.find((row) => row.friend.id === friendId)?.friend ?? (friendId === theo.id ? theo : mira)
     return Promise.resolve(respond({
       friend, presence: { status: 'at_table', table: { id: 9, name: 'Blue Hour', player_count: 4, max_players: 6, status: 'waiting' } },
-      messages: url.searchParams.has('after') ? [] : friend === mira ? [msg(4), msg(5, me, 'See you there', true)] : [],
+      messages: url.searchParams.has('after') ? [] : friend.id === mira.id ? [msg(4), msg(5, me, 'See you there', true)] : [],
       csrf_token: 'thread-csrf',
     }))
   })
   vi.stubGlobal('fetch', fetch)
-  render(<MemoryRouter initialEntries={[path]}><Routes><Route path="/messages" element={<MessagesPage />} /></Routes></MemoryRouter>)
+  render(
+    <ProfileContext.Provider value={{
+      registered: true, loading: false, error: '', profile: null, accountId: me.id,
+      walletBalance: 1000, syncWallet, token: '', refresh: vi.fn(), update: vi.fn(),
+    }}>
+      <MemoryRouter initialEntries={[path]}>
+        <Routes><Route path="/messages" element={<MessagesPage />} /></Routes>
+      </MemoryRouter>
+    </ProfileContext.Provider>,
+  )
   return fetch
 }
 const posts = (fetch: ReturnType<typeof vi.fn>) => fetch.mock.calls.filter(([, init]) => init?.method === 'POST')
@@ -71,6 +87,30 @@ test('?with= opens a friend with no messages yet, and Enter sends with CSRF', as
   expect(posts(fetch)[0][0]).toBe('/api/messages/3/')
   expect(posts(fetch)[0][1]).toMatchObject({ body: JSON.stringify({ body: 'Hey Theo' }), headers: { 'X-CSRFToken': 'thread-csrf' } })
   expect(box).toHaveValue('')
+})
+
+test('a+ reward updates the wallet and confirms the easter egg', async () => {
+  const kingrocha = { id: 4, username: 'KingRocha' }
+  const syncWallet = vi.fn()
+  const fetch = setup((_, init) =>
+    init?.method === 'POST'
+      ? respond({
+        message: msg(20, me, 'a+'),
+        reply: msg(21, kingrocha, 'granted'),
+        chip_reward: { amount: 10_000, chip_balance: 11_000 },
+        csrf_token: 'next-csrf',
+      }, 201)
+      : undefined,
+  '/messages?with=4', [summary(kingrocha, null)], syncWallet)
+
+  const box = await screen.findByRole('textbox', { name: 'Message KingRocha' })
+  fireEvent.change(box, { target: { value: 'a+' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+
+  expect(await screen.findByText('Easter egg: +10,000 chips!')).toBeVisible()
+  expect(screen.getByText('granted')).toBeVisible()
+  expect(syncWallet).toHaveBeenCalledWith(me.id, 11_000)
+  expect(posts(fetch)[0][0]).toBe('/api/messages/4/')
 })
 
 test('choosing a conversation and filtering the list', async () => {

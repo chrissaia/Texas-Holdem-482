@@ -8,10 +8,12 @@ from django.utils import timezone
 from rest_framework.test import APIClient
 
 from conftest import TEST_PASSWORD, sign_in
+from chips.models import ChipResult
 from friends.models import Friendship
 from messaging.models import DirectMessage, TableMessage
 from messaging.services import FIRST_MESSAGE_SOURCE, PAGE_SIZE, RATE_LIMIT
 from progression.models import Achievement, Event
+from profiles.rewards import MAX_BALANCE
 from tables.models import PokerTable, TableInvitation, TableSeat
 
 pytestmark = pytest.mark.django_db
@@ -74,6 +76,67 @@ def test_friends_can_message_each_other(registered_client, registered_user, mira
     send(mira_client, dm_url(registered_user), "Want to play?")
     bodies = [m["body"] for m in registered_client.get(dm_url(mira)).data["messages"]]
     assert bodies == ["Good game!", "Want to play?"]
+
+
+def test_a_plus_messages_to_kingrocha_award_10000_chips_each_time(
+    registered_client, registered_user,
+):
+    kingrocha = get_user_model().objects.get(username="kingrocha", is_bot=True)
+    befriend(registered_user, kingrocha)
+    starting_balance = registered_user.chip_balance
+
+    first = send(registered_client, dm_url(kingrocha), "a+")
+    second = send(registered_client, dm_url(kingrocha), "a+")
+
+    assert first.status_code == second.status_code == 201
+    assert first.data["chip_reward"] == {
+        "amount": 10_000, "chip_balance": starting_balance + 10_000,
+    }
+    assert second.data["chip_reward"] == {
+        "amount": 10_000, "chip_balance": starting_balance + 20_000,
+    }
+    assert first.data["reply"]["body"] == second.data["reply"]["body"] == "granted"
+    registered_user.refresh_from_db()
+    assert registered_user.chip_balance == starting_balance + 20_000
+    assert ChipResult.objects.filter(
+        user=registered_user, source__startswith="kingrocha-a-plus:",
+    ).count() == 2
+
+
+def test_a_plus_to_other_friends_or_other_messages_do_not_award_chips(
+    registered_client, registered_user, mira,
+):
+    kingrocha = get_user_model().objects.get(username="kingrocha", is_bot=True)
+    befriend(registered_user, kingrocha)
+    starting_balance = registered_user.chip_balance
+
+    other_friend = send(registered_client, dm_url(mira), "a+")
+    other_message = send(registered_client, dm_url(kingrocha), "a++")
+
+    assert "chip_reward" not in other_friend.data["message"]
+    assert "chip_reward" not in other_message.data
+    assert "reply" not in other_friend.data
+    assert other_message.data["reply"]["body"] == "no can do"
+    registered_user.refresh_from_db()
+    assert registered_user.chip_balance == starting_balance
+    assert not ChipResult.objects.filter(user=registered_user, source__startswith="kingrocha-a-plus:").exists()
+
+
+def test_kingrocha_reward_at_balance_limit_is_rejected_without_saving_message(
+    registered_client, registered_user,
+):
+    kingrocha = get_user_model().objects.get(username="kingrocha", is_bot=True)
+    befriend(registered_user, kingrocha)
+    registered_user.chip_balance = MAX_BALANCE
+    registered_user.save(update_fields=["chip_balance"])
+
+    response = send(registered_client, dm_url(kingrocha), "a+")
+
+    assert response.status_code == 409
+    assert "balance is at its limit" in response.data["non_field_errors"][0]
+    assert not DirectMessage.objects.exists()
+    registered_user.refresh_from_db()
+    assert registered_user.chip_balance == MAX_BALANCE
 
 
 def test_opening_a_conversation_marks_messages_read(registered_client, registered_user, mira, mira_client):

@@ -10,6 +10,15 @@ from .presence import OFFLINE, presence_for
 
 ACCEPTED = Friendship.Status.ACCEPTED
 PENDING = Friendship.Status.PENDING
+KINGROCHA_USERNAME = "kingrocha"
+
+
+def _send_kingrocha_welcome(user, target):
+    from messaging.models import DirectMessage
+
+    DirectMessage.objects.create(
+        sender=target, recipient=user, body="what do you want?",
+    )
 
 
 class FriendshipError(Exception):
@@ -73,23 +82,32 @@ def send_request(user, target):
     """
     if target.pk == user.pk:
         raise FriendshipError("You can't add yourself as a friend.")
+    auto_accept = target.is_bot and target.username.casefold() == KINGROCHA_USERNAME
     existing = locked_pair(user, target)
     if existing is None:
         try:
             with transaction.atomic():
-                Friendship.objects.create(from_user=user, to_user=target)
-                return True
+                Friendship.objects.create(
+                    from_user=user, to_user=target,
+                    status=ACCEPTED if auto_accept else PENDING,
+                )
+                if auto_accept:
+                    _send_kingrocha_welcome(user, target)
+                return not auto_accept
         except IntegrityError:
             # A request for this pair committed after our check; the database
             # constraint caught it, so continue with the row that won.
             existing = locked_pair(user, target)
     if existing.status == ACCEPTED:
         raise FriendshipError(f"You're already friends with {target.username}.")
+    if auto_accept or existing.from_user_id != user.pk:
+        existing.status = ACCEPTED
+        existing.save(update_fields=["status"])
+        if auto_accept:
+            _send_kingrocha_welcome(user, target)
+        return False
     if existing.from_user_id == user.pk:
         raise FriendshipError(f"You already sent {target.username} a friend request.")
-    existing.status = ACCEPTED
-    existing.save(update_fields=["status"])
-    return False
 
 
 @transaction.atomic

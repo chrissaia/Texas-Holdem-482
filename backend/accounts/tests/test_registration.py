@@ -67,7 +67,7 @@ def test_invalid_registration_is_rejected(payload, changes, field):
     response = csrf_client().post(URL, {**payload, **changes}, format="json")
     assert response.status_code == 400
     assert field in response.data
-    assert not User.objects.exists()
+    assert not User.objects.filter(is_bot=False).exists()
 
 
 @pytest.mark.parametrize("missing", ["username", "email", "password"])
@@ -113,7 +113,7 @@ def test_failure_inside_registration_rolls_back_account(payload, monkeypatch):
     monkeypatch.setattr(User.objects, "create_user", create_then_fail)
     with pytest.raises(RuntimeError):
         services.register_user(**payload)
-    assert not User.objects.exists()
+    assert not User.objects.filter(is_bot=False).exists()
 
 
 def test_registration_requires_csrf(payload):
@@ -122,7 +122,7 @@ def test_registration_requires_csrf(payload):
 
     response = APIClient(enforce_csrf_checks=True).post(URL, payload, format="json")
     assert response.status_code == 403
-    assert not User.objects.exists()
+    assert not User.objects.filter(is_bot=False).exists()
 
 
 def test_signed_in_user_cannot_register_again(payload, registered_client):

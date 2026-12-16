@@ -76,6 +76,7 @@ def test_search_filter_pagination_and_private_tables(rivr_admin_client, table):
     assert result["count"] == 1 and not result["results"][0]["is_public"]
     assert rivr_admin_client.get(BASE + "tables/?page=2").data["results"] == []
     assert rivr_admin_client.get(BASE + "users/?state=suspended").data["count"] == 0
+    assert rivr_admin_client.get(BASE + "users/?q=kingrocha").data["count"] == 0
     assert rivr_admin_client.get(BASE + "tables/?state=active").status_code == 400
 
 

@@ -6,7 +6,8 @@ Kelechi's `/moderation` dashboard uses staff-only `/api/moderation/` routes in
 `core.moderation`. User/table reads and writes additionally require their Django
 view/change model permissions; audit reads require `admin.view_logentry`.
 Writes require CSRF, a reason and expected state. Regular unseated accounts can
-be suspended/reactivated; self/admin targets are protected. Empty non-playing
+be suspended/reactivated; self/admin targets are protected, and bot/NPC accounts
+are excluded. Empty non-playing
 tables can close/reopen under the same table lock as seating. No funds are moved.
 Changes and existing Django LogEntry audit rows commit atomically. Every response
 is private/no-store; no email, password or wallet fields are returned.
@@ -165,8 +166,9 @@ Every successful response returns the full lists, so the page replaces its state
 `id` is the friendship row ID that the action endpoints take; `player` is the other person. `friends` is sorted by username, case-insensitively; `incoming` and `outgoing` are newest first. Only `{id, username}` is exposed, never email.
 
 - `GET /api/friends/`: sets the CSRF cookie and returns the lists.
-- `GET /api/friends/search/?q=...`: registered-only username suggestions, at most five `{id, username}` entries in `{results}`. Case-insensitive substring matching, sorted by lowercase username then ID; excludes self and inactive accounts. Blank queries return no suggestions. Repeated/unknown parameters or queries over 150 characters return 400. The input waits 250 ms after typing, ignores stale results and uses the browser's native keyboard-accessible suggestions dropdown. Selecting a name fills the input; Send Request still performs the write.
+- `GET /api/friends/search/?q=...`: registered-only username suggestions, at most five `{id, username}` entries in `{results}`. Case-insensitive substring matching, sorted by lowercase username then ID; excludes self and inactive accounts except for the seeded Kingrocha game character. Blank queries return no suggestions. Repeated/unknown parameters or queries over 150 characters return 400. The input waits 250 ms after typing, ignores stale results and uses the browser's native keyboard-accessible suggestions dropdown. Selecting a name fills the input; Send Request still performs the write.
 - `POST /api/friends/requests/`: `{username}`, matched case-insensitively against active accounts. Returns 201 when a new pending request is created. If that player has already sent you a pending request, it is accepted instead and returns 200. Unknown or inactive usernames return 400 `{"username": ["No registered player has that username."]}`. Adding yourself, an existing friend, or someone you already asked returns 400 `non_field_errors`.
+- Requesting the seeded inactive bot account named `kingrocha` accepts the friendship immediately and returns 200. The request creates its opening direct message, `what do you want?`; the bot cannot authenticate.
 - `POST /api/friends/requests/<id>/accept/`: empty body `{}`. Only the receiver of a pending request may accept.
 - `POST /api/friends/requests/<id>/decline/`: empty body `{}`. Only the receiver; deletes the request.
 - `POST /api/friends/requests/<id>/cancel/`: empty body `{}`. Only the sender; deletes the request.
@@ -181,6 +183,18 @@ For later stories: S20 (online status), S21 (messaging), and S27 (private-table 
 Tests: `backend/friends/tests/` (model constraints and API) and `frontend/src/features/friends/FriendsPage.test.tsx`.
 
 Open decisions: request-and-accept (rather than instant follow), auto-accepting crossed requests, and allowing a new request after a decline are Finn's implementation choices pending team agreement. There is no blocking or request rate limit. Professor acceptance remains pending.
+
+## Kingrocha game character
+
+Migration `accounts.0006` seeds the inactive, unusable-password bot account
+`kingrocha` if that case-insensitive username is available. It appears in friend
+search and cannot sign in. After the friendship is accepted, each direct message
+gets an automated reply: exact body `a+` earns 10,000 chips and replies `granted`;
+any other valid message replies `no can do`. The normal direct-message rate limit
+still applies. Each award is persisted through `chips.services.save_chip_result`
+with a message-specific receipt; a balance-limit failure rejects the message
+without changing the wallet. Send responses include the automated reply and, for
+`a+`, the reward amount and updated balance.
 
 ## S32 XP and achievements
 

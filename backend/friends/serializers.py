@@ -4,6 +4,7 @@ from django.contrib.auth import get_user_model
 from rest_framework import serializers
 
 from accounts.serializers import StrictSerializer
+from .services import KINGROCHA_USERNAME
 
 
 class FriendRequestSerializer(StrictSerializer):
@@ -11,9 +12,11 @@ class FriendRequestSerializer(StrictSerializer):
     username = serializers.CharField(max_length=150)
 
     def validate_username(self, value):
-        # Case-insensitive like login; inactive accounts cannot be found.
         """Validate username before accepting the request."""
-        target = get_user_model().objects.filter(username__iexact=value, is_active=True).first()
+        players = get_user_model().objects.filter(username__iexact=value)
+        target = players.filter(is_active=True).first()
+        if target is None and value.casefold() == KINGROCHA_USERNAME:
+            target = players.filter(is_bot=True).first()
         if target is None:
             raise serializers.ValidationError("No registered player has that username.")
         return target

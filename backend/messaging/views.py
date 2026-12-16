@@ -66,7 +66,11 @@ def conversation_list(request):
 @message_view(["GET", "POST"])
 def conversation(request, friend_id):
     if request.method == "POST":
-        return send(request, services.send_direct_message, friend_id)
+        try:
+            result = services.send_direct_message(request.user, friend_id, body_param(request))
+        except services.MessagingError as error:
+            return Response({"non_field_errors": [str(error)]}, status=error.status)
+        return Response({**result, "csrf_token": get_token(request)}, status=status.HTTP_201_CREATED)
     payload = services.conversation(request.user, friend_id, after_param(request))
     return Response({**payload, "csrf_token": get_token(request)})
 
