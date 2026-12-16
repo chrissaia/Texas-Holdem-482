@@ -33,6 +33,20 @@ compatible with the previous running version, since existing web and worker
 processes may be active while migrations run. For a breaking schema change, pause
 the workers and put the web service in maintenance before deploying.
 
+### Free web-service alternative
+
+Render's Free web services cannot run a separate background worker. For a
+single-instance demo, set the web service's Docker Command to
+`python config/start_render_free_web.py`. The command runs migrations, then
+supervises the turn watcher and Daphne in the same container. Keep the web
+service's production database, Redis, and secret environment variables configured.
+Do not also run `rivr-turn-worker` in this mode.
+
+This shares the web instance's CPU and memory, and the turn watcher stops whenever
+the Free web service spins down or restarts. It is a best-effort demo setup, not
+the recommended production deployment. The Blueprint's separate turn worker
+remains the reliable option.
+
 ## Configuration
 
 | Variable | Where it comes from |
