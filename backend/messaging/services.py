@@ -20,6 +20,7 @@ from django.utils import timezone
 from chips.services import ChipBalanceLimit, save_chip_result
 from friends.presence import presence_for
 from friends.services import ACCEPTED, KINGROCHA_USERNAME, involving, player
+from profiles.cosmetics import avatar_url
 from progression.services import record_event
 from tables.access import require_table_access, visible_tables
 from tables.models import PokerTable, TableSeat
@@ -69,7 +70,7 @@ def _page(queryset, after):
 
 
 def _direct_message_player(user):
-    return {**player(user), "avatar_url": user.avatar.url if user.avatar else None}
+    return {**player(user), "avatar_url": avatar_url(user)}
 
 
 def direct_message_payload(message):

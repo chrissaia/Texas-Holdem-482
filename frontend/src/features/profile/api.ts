@@ -3,7 +3,7 @@
  * Typed HTTP operations for profile, using the shared same-origin API client.
  */
 import { request } from '../../api/client'
-import type { Profile, ProfileResponse } from './types'
+import type { CosmeticCategory, Profile, ProfileResponse, ShopState } from './types'
 
 /** Fetch the current account's private profile and reward availability. */
 export const getProfile = () => request<ProfileResponse>('/api/profile/')
@@ -24,3 +24,13 @@ export const claimDaily = (token: string) =>
     headers: { 'Content-Type': 'application/json', 'X-CSRFToken': token },
     body: '{}',
   })
+
+export const getShop = () => request<ShopState>('/api/profile/shop/')
+
+export const changeCosmetic = (
+  action: 'buy' | 'equip', category: CosmeticCategory, itemId: string | null, token: string,
+) => request<ShopState>('/api/profile/shop/', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json', 'X-CSRFToken': token },
+  body: JSON.stringify({ action, category, item_id: itemId }),
+})

@@ -62,7 +62,8 @@ def replace_avatar(user_id, content):
             old_name = user.avatar.name
             user.avatar.save(content.name, content, save=False)
             saved_name = user.avatar.name
-            user.save(update_fields=["avatar"])
+            user.avatar_style = ""
+            user.save(update_fields=["avatar", "avatar_style"])
             record_event(user.pk, "avatar", saved_name)
             if old_name:
                 transaction.on_commit(lambda: delete_old_avatar(storage, old_name))

@@ -152,6 +152,15 @@ All `/api/profile/` endpoints require an active registered session; guests and a
 
 The creation-context `profile_summary` is private to the signed-in user and null for guests/anonymous users. Public table hosts remain `{id, username}`. Settings at `/settings` supports avatar changes alongside Kelechi's theme picker; `/rewards` supports claiming and refreshing the persisted balance. Uploaded media is served by Django only in DEBUG; Vite proxies `/media`. Production must supply a media-serving/storage configuration.
 
+The store at `/rewards` uses `GET /api/profile/shop/` for the catalog and owned
+items. CSRF-protected `POST` accepts `{action, category, item_id}`. A purchase
+uses the server's price, equips the item, and records one `cosmetic:<item_id>`
+wallet receipt under the account lock. Owned items can be equipped for free, and
+`item_id: null` restores the category's default. The profile returns equipped
+`cosmetics` for `avatar`, `felt`, and `cards`. Felt and cards are personal render
+preferences. The equipped avatar appears anywhere the account exposes its avatar
+URL, including at the table. Stock artwork is bundled with the frontend.
+
 ## S19 friends
 
 Finn owns `backend/friends/` and the `/friends` page. All endpoints live under `/api/friends/` and require an active registered session; anonymous users and guests get 403. Writes enforce CSRF and act only as the session's user. Responses are private and not cached.

@@ -15,7 +15,7 @@ import { AppRoutes } from '../../App'
 import { ProfileProvider } from './ProfileProvider'
 import { ProfileContext, useProfile } from './context'
 import { RewardsPage } from './RewardsPage'
-import type { ProfileResponse } from './types'
+import type { ProfileResponse, ShopState } from './types'
 
 /** Next claim for this module's test scenario. */
 const nextClaim = () => new Date(Date.now() + 60 * 60 * 1000).toISOString()
@@ -24,6 +24,7 @@ const initial: ProfileResponse = {
   username: 'RiverJay',
   avatar_url: null,
   chip_balance: 1000,
+  cosmetics: { avatar: null, felt: null, cards: null },
   starting_chips_granted_at: '2026-10-25T00:00:00Z',
   daily_reward: { amount: 500, available: true, next_claim_at: null },
   csrf_token: 'profile-csrf',
@@ -31,6 +32,9 @@ const initial: ProfileResponse = {
 /** Respond for this module's test scenario. */
 const respond = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status })
+
+const shopProfile = { ...initial, cosmetics: { avatar: null, felt: null, cards: null } }
+const shop: ShopState = { items: [], owned: [], profile: shopProfile, csrf_token: 'shop-csrf' }
 /** Setup for this module's test scenario. */
 function setup(
   path: string,
@@ -39,6 +43,7 @@ function setup(
     init?: RequestInit,
   ) => Response | Promise<Response> = /* Return the derived value for the enclosing operation. */ () => respond(initial),
   registered = true,
+  handleShop: (init?: RequestInit) => Response | Promise<Response> = () => respond(shop),
 ) {
   const fetch = vi
     .fn()
@@ -52,7 +57,9 @@ function setup(
             })
           : path === '/api/profile/ads/'
             ? respond({ ads: [], daily_limit: 3, remaining: 3 })
-            : handler(path, init),
+            : path === '/api/profile/shop/'
+              ? handleShop(init)
+              : handler(path, init),
       ),
     )
   vi.stubGlobal('fetch', fetch)
@@ -68,6 +75,40 @@ afterEach(/* Restore test isolation after the preceding scenario. */ () => {
   vi.unstubAllGlobals()
   vi.useRealTimers()
   localStorage.clear()
+})
+
+test('buying an avatar equips it and updates the shared wallet, then owned items can be equipped again', async () => {
+  const fox = { id: 'fox', category: 'avatar', name: 'Red Fox', price: 250, image_url: '/cosmetics/fox.webp' } as const
+  const state: ShopState = { ...shop, items: [fox] }
+  const fetch = setup('/rewards', () => respond({ ...state.profile, csrf_token: initial.csrf_token }), true, init => {
+    if (init?.method === 'POST') {
+      const { action, item_id } = JSON.parse(String(init.body))
+      if (action === 'buy') state.owned = ['fox']
+      state.profile = {
+        ...state.profile,
+        chip_balance: action === 'buy' ? 750 : state.profile.chip_balance,
+        avatar_url: item_id ? fox.image_url : null,
+        cosmetics: { ...state.profile.cosmetics, avatar: item_id },
+      }
+    }
+    return respond(state)
+  })
+  fireEvent.click(await screen.findByRole('button', { name: 'Buy Red Fox for 250 chips' }))
+  expect(await screen.findByRole('button', { name: 'Red Fox equipped' })).toBeDisabled()
+  expect(within(screen.getByRole('region', { name: 'Your virtual balance' })).getByText('750')).toBeVisible()
+  expect(document.querySelectorAll('.shell-uploaded-avatar[src="/cosmetics/fox.webp"]')).toHaveLength(2)
+
+  fireEvent.click(screen.getByRole('button', { name: 'Equip Profile Avatar' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Equip Red Fox' }))
+  expect(await screen.findByText('Red Fox equipped.')).toBeVisible()
+  expect(within(screen.getByRole('region', { name: 'Your virtual balance' })).getByText('750')).toBeVisible()
+  const writes = fetch.mock.calls.filter(([path, init]) => path === '/api/profile/shop/' && init?.method === 'POST')
+  expect(writes.map(([, init]) => JSON.parse(init.body))).toEqual([
+    { action: 'buy', category: 'avatar', item_id: 'fox' },
+    { action: 'equip', category: 'avatar', item_id: null },
+    { action: 'equip', category: 'avatar', item_id: 'fox' },
+  ])
+  expect(writes[0][1].headers['X-CSRFToken']).toBe('shop-csrf')
 })
 
 test('avatar upload uses multipart CSRF and updates account plus both shell avatars', /* Verify avatar upload uses multipart CSRF and updates account plus both shell avatars. */ async () => {

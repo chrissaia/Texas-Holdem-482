@@ -47,6 +47,7 @@ export type TableList = {
 export type GamePlayer = {
   user_id: number
   username: string
+  avatar_url?: string | null
   is_bot: boolean
   stack: number
   round_bet: number
@@ -161,6 +162,6 @@ export type GameState = {
   game: ActivePokerGame | null
   action_feed?: GameActionFeed
   last_hand: HandResultSummary | null
-  seated_players: { user_id: number; username: string; is_bot: boolean; stack: number; is_sitting_out: boolean }[]
+  seated_players: { user_id: number; username: string; avatar_url?: string | null; is_bot: boolean; stack: number; is_sitting_out: boolean }[]
   csrf_token: string
 }

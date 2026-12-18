@@ -11,6 +11,7 @@ import chip38 from '../../assets/figma/reward-chip-38.png'
 import inset28 from '../../assets/figma/reward-chip-inset-28.svg'
 import { claimDaily } from './api'
 import { AdRewards } from './AdRewards'
+import { CosmeticShop } from './CosmeticShop'
 import { ProfileGate } from './ProfileGate'
 import { useProfile } from './context'
 import './profile.css'
@@ -21,8 +22,8 @@ export function RewardsPage() {
     <div className="rewards-page">
       <div className="page-intro">
         <p className="eyebrow">VIRTUAL PLAY MONEY ONLY</p>
-        <h1>Keep a seat at the table.</h1>
-        <p>Claim your daily reward and make room for another poker night.</p>
+        <h1>RIVR Store</h1>
+        <p>Customize your game with virtual chips, or earn more below.</p>
       </div>
       <div className="notice reward-notice">
         <img src={info} alt="" />
@@ -42,7 +43,7 @@ export function RewardsPage() {
 }
 /** Render the reward cards interface and its current state. */
 function RewardCards() {
-  const { profile, token, update, refresh } = useProfile()
+  const { profile, token, update, refresh, walletBalance } = useProfile()
   const [pending, setPending] = useState(false)
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
@@ -92,7 +93,7 @@ function RewardCards() {
           <div>
             <p className="muted">{profile.username}</p>
             <p className="balance-value">
-              {profile.chip_balance.toLocaleString('en-US')}
+              {(walletBalance ?? profile.chip_balance).toLocaleString('en-US')}
             </p>
             <p className="field-hint">Virtual chips</p>
           </div>
@@ -103,6 +104,7 @@ function RewardCards() {
           </p>
         </div>
       </section>
+      <CosmeticShop key={profile.id} />
       <AdRewards />
       <section className="panel daily-panel" aria-labelledby="daily-title">
         <div className="reward-heading">

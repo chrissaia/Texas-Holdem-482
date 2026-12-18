@@ -13,6 +13,7 @@ from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework.exceptions import PermissionDenied
 
+from profiles.cosmetics import avatar_url
 from .access import require_table_access
 from .bot_players import display_name
 from .bot_strategy import choose_bot_action
@@ -597,6 +598,7 @@ def _game_payload(table, viewer_id, *, include_cash_out=False,
             players.append({
                 "user_id": player.user_id,
                 "username": display_name(player.user),
+                "avatar_url": avatar_url(player.user),
                 "is_bot": player.user.is_bot,
                 "stack": seat.stack if seat else 0,
                 "round_bet": player.round_contribution,
@@ -687,6 +689,7 @@ def _game_payload(table, viewer_id, *, include_cash_out=False,
         "last_hand": _summary(last),
         "seated_players": [
             {"user_id": seat.user_id, "username": display_name(seat.user),
+             "avatar_url": avatar_url(seat.user),
              "is_bot": seat.user.is_bot, "stack": seat.stack,
              "is_sitting_out": seat.is_sitting_out}
             for seat in seats

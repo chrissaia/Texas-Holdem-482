@@ -11,6 +11,7 @@ from rest_framework.exceptions import ValidationError
 
 from tables.permissions import CanHostTable
 from .avatars import normalize_avatar, replace_avatar
+from .cosmetics import avatar_url, equipped_cosmetics
 from .rewards import AlreadyClaimed, BalanceLimit, claim_daily_chips, reward_status
 
 
@@ -23,7 +24,8 @@ def profile_payload(user):
     """Serialize the account's own avatar, chip balance and daily-reward state."""
     return {
         "id": user.pk, "username": user.username,
-        "avatar_url": user.avatar.url if user.avatar else None,
+        "avatar_url": avatar_url(user),
+        "cosmetics": equipped_cosmetics(user),
         "chip_balance": user.chip_balance,
         "starting_chips_granted_at": user.starting_chips_granted_at,
         "daily_reward": reward_status(user),
