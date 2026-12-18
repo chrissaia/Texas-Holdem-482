@@ -5,18 +5,19 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, expect, test, vi } from 'vitest'
+import defaultAvatar from '../../assets/figma/friend-avatar-38.svg'
 import { THREAD_POLL_MS } from './constants'
 import { MessagesPage } from './MessagesPage'
-import type { ConversationSummary, DirectMessage } from './types'
+import type { ConversationSummary, DirectMessage, MessagePlayer } from './types'
 import { ProfileContext } from '../profile/context'
 
-const me = { id: 1, username: 'river' }
-const mira = { id: 2, username: 'Mira' }
-const theo = { id: 3, username: 'Theo' }
-const msg = (id: number, sender = mira, body = `message ${id}`, read = false): DirectMessage => ({
+const me = { id: 1, username: 'river', avatar_url: null }
+const mira = { id: 2, username: 'Mira', avatar_url: '/media/avatars/mira.webp' }
+const theo = { id: 3, username: 'Theo', avatar_url: null }
+const msg = (id: number, sender: MessagePlayer = mira, body = `message ${id}`, read = false): DirectMessage => ({
   id, sender, body, read, created_at: new Date().toISOString(),
 })
-const summary = (friend = mira, last: DirectMessage | null = msg(5), unread = 0): ConversationSummary => ({
+const summary = (friend: MessagePlayer = mira, last: DirectMessage | null = msg(5), unread = 0): ConversationSummary => ({
   friend, presence: { status: 'offline', table: null }, last_message: last, unread_count: unread,
 })
 const respond = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status })
@@ -58,18 +59,49 @@ function setup(
 const posts = (fetch: ReturnType<typeof vi.fn>) => fetch.mock.calls.filter(([, init]) => init?.method === 'POST')
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers() })
 
-test('lists conversations and opens the most recent one with its history', async () => {
-  setup()
+test('lists conversations and loads history when a conversation is opened', async () => {
+  const fetch = setup()
   const list = await screen.findByRole('navigation', { name: 'Messages' })
-  const rows = within(list).getAllByRole('button')
+  const rows = await within(list).findAllByRole('button')
   expect(rows.map((row) => row.textContent)).toEqual([expect.stringContaining('Mira'), expect.stringContaining('Say hello')])
   expect(within(list).getByLabelText('2 unread')).toBeVisible()
+  expect(fetch.mock.calls.some(([path]) => path === '/api/messages/2/')).toBe(false)
+  fireEvent.click(rows[0])
   const thread = await screen.findByRole('list', { name: 'Conversation with Mira' })
   expect(within(thread).getByText('message 4')).toBeVisible()
   expect(within(thread).getByText('See you there')).toBeVisible()
   expect(screen.getByText('Online · Playing Blue Hour')).toBeVisible()
   expect(screen.getByRole('link', { name: 'Join Table' })).toHaveAttribute('href', '/tables/9')
   expect(screen.getByText('Seen by Mira')).toBeVisible()
+})
+
+test('the back arrow closes a deep-linked conversation and returns focus to the list', async () => {
+  setup(undefined, '/messages?with=3')
+  expect(await screen.findByRole('heading', { name: 'Theo' })).toBeVisible()
+  fireEvent.click(screen.getByRole('link', { name: 'Back to conversations' }))
+  expect(screen.queryByRole('heading', { name: 'Theo' })).not.toBeInTheDocument()
+  expect(screen.getByRole('searchbox', { name: 'Find a conversation' })).toHaveFocus()
+  expect(screen.queryByRole('link', { name: 'Back to conversations' })).not.toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: /Mira/ }))
+  expect(await screen.findByRole('heading', { name: 'Mira' })).toBeVisible()
+})
+
+test('shows uploaded and default avatars on messages and falls back when a photo fails', async () => {
+  setup(undefined, '/messages?with=2')
+  const navigation = await screen.findByRole('navigation', { name: 'Messages' })
+  const miraRow = await within(navigation).findByRole('button', { name: /Mira/ })
+  expect(miraRow.querySelector('.message-avatar img')).toHaveAttribute('src', mira.avatar_url)
+  const thread = await screen.findByRole('region', { name: 'Mira' })
+  expect(thread.querySelector('.thread-header .message-avatar img')).toHaveAttribute('src', mira.avatar_url)
+  const incoming = within(thread).getByText('message 4').closest('li')!
+  const outgoing = within(thread).getByText('See you there').closest('li')!
+  const uploaded = incoming.querySelector('.message-avatar img')!
+  expect(outgoing.querySelector('.message-avatar img')).toHaveAttribute('src', defaultAvatar)
+  expect(within(outgoing).getByText('RI')).toBeVisible()
+  expect(uploaded).toHaveAttribute('src', mira.avatar_url)
+  fireEvent.error(uploaded)
+  expect(incoming.querySelector('.message-avatar img')).toHaveAttribute('src', defaultAvatar)
+  expect(within(incoming).getByText('MI')).toBeVisible()
 })
 
 test('?with= opens a friend with no messages yet, and Enter sends with CSRF', async () => {
@@ -90,7 +122,7 @@ test('?with= opens a friend with no messages yet, and Enter sends with CSRF', as
 })
 
 test('a+ reward updates the wallet and confirms the easter egg', async () => {
-  const kingrocha = { id: 4, username: 'KingRocha' }
+  const kingrocha = { id: 4, username: 'KingRocha', avatar_url: null }
   const syncWallet = vi.fn()
   const fetch = setup((_, init) =>
     init?.method === 'POST'
@@ -116,7 +148,7 @@ test('a+ reward updates the wallet and confirms the easter egg', async () => {
 test('choosing a conversation and filtering the list', async () => {
   setup()
   const list = await screen.findByRole('navigation', { name: 'Messages' })
-  fireEvent.click(within(list).getByRole('button', { name: /Theo/ }))
+  fireEvent.click(await within(list).findByRole('button', { name: /Theo/ }))
   expect(await screen.findByRole('heading', { name: 'Theo' })).toBeVisible()
   fireEvent.change(screen.getByRole('searchbox', { name: 'Find a conversation' }), { target: { value: 'mi' } })
   expect(within(list).getAllByRole('button')).toHaveLength(1)
@@ -127,7 +159,7 @@ test('new messages arrive by polling', async () => {
   let next = false
   const fetch = setup((url) => url.searchParams.get('after') === '5' && next
     ? respond({ friend: mira, presence: { status: 'online', table: null }, messages: [msg(6, mira, 'Want to play?')], csrf_token: 't' })
-    : undefined)
+    : undefined, '/messages?with=2')
   await screen.findByText('See you there')
   next = true
   await act(async () => { await vi.advanceTimersByTimeAsync(THREAD_POLL_MS) })
@@ -138,7 +170,7 @@ test('new messages arrive by polling', async () => {
 test('a refused send keeps the draft and explains why', async () => {
   setup((_, init) => init?.method === 'POST'
     ? respond({ non_field_errors: ["You're sending messages too quickly. Wait a few seconds and try again."] }, 429)
-    : undefined)
+    : undefined, '/messages?with=2')
   const box = await screen.findByRole('textbox', { name: 'Message Mira' })
   fireEvent.change(box, { target: { value: 'hi' } })
   fireEvent.click(screen.getByRole('button', { name: 'Send' }))
@@ -149,6 +181,8 @@ test('a refused send keeps the draft and explains why', async () => {
 test('a non-friend conversation explains that only friends can be messaged', async () => {
   setup((url) => url.pathname === '/api/messages/77/' ? respond({ detail: 'Not found.' }, 404) : undefined, '/messages?with=77')
   expect(await screen.findByRole('alert')).toHaveTextContent('You can only message players who are your friends.')
+  fireEvent.click(screen.getByRole('link', { name: 'Back to conversations' }))
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument()
 })
 
 test('signed-out visitors and players without friends are guided', async () => {

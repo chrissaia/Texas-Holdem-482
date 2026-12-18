@@ -7,22 +7,31 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { FormEvent, KeyboardEvent } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { ApiError } from '../../api/client'
+import arrowLeft from '../../assets/figma/arrow-left.svg'
 import avatar38 from '../../assets/figma/friend-avatar-38.svg'
 import { useProfile } from '../profile/context'
 import type { Presence } from '../friends/types'
 import { MAX_MESSAGE_LENGTH, getConversation, getConversations, sendDirectMessage } from './api'
 import { LIST_POLL_MS, THREAD_POLL_MS } from './constants'
 import { mergeMessages, messageTime, sendError } from './format'
-import type { ConversationSummary, DirectMessage } from './types'
+import type { Conversation, ConversationSummary, DirectMessage, MessagePlayer } from './types'
 import './messages.css'
 
-function Avatar({ username, online }: { username: string; online: boolean }) {
+function Avatar({ player, online = false }: { player: MessagePlayer; online?: boolean }) {
+  const [failedUrl, setFailedUrl] = useState<string | null>(null)
+  const avatarUrl = player.avatar_url !== failedUrl ? player.avatar_url : null
   return (
-    <div className="avatar friend-avatar-38">
-      <img src={avatar38} alt="" />
-      <span>{username.slice(0, 2).toUpperCase()}</span>
-      {online && <i className="friend-presence-dot" aria-hidden="true" />}
-    </div>
+    <span className="avatar message-avatar" aria-hidden="true">
+      {avatarUrl ? (
+        <img src={avatarUrl} alt="" onError={() => setFailedUrl(avatarUrl)} />
+      ) : (
+        <>
+          <img src={avatar38} alt="" />
+          <span>{player.username.slice(0, 2).toUpperCase()}</span>
+        </>
+      )}
+      {online && <i className="friend-presence-dot" />}
+    </span>
   )
 }
 
@@ -33,13 +42,20 @@ function presenceText(presence: Presence) {
 
 export function MessagesPage() {
   const [params, setParams] = useSearchParams()
-  const requested = Number(params.get('with')) || null
+  const selected = Number(params.get('with')) || null
   const [list, setList] = useState<ConversationSummary[] | null>(null)
   const [token, setToken] = useState('')
   const [signedOut, setSignedOut] = useState(false)
   const [listError, setListError] = useState('')
   const [filter, setFilter] = useState('')
   const [listAttempt, setListAttempt] = useState(0)
+  const search = useRef<HTMLInputElement>(null)
+  const threadWasOpen = useRef(false)
+
+  useEffect(() => {
+    if (selected === null && threadWasOpen.current) search.current?.focus()
+    threadWasOpen.current = selected !== null
+  }, [selected])
 
   const refreshList = useCallback(() => setListAttempt((n) => n + 1), [])
   useEffect(() => {
@@ -62,8 +78,6 @@ export function MessagesPage() {
     return () => { active = false; window.clearInterval(timer) }
   }, [listAttempt])
 
-  // Open the requested friend, or the most recent conversation.
-  const selected = requested ?? list?.[0]?.friend.id ?? null
   const select = (id: number) => setParams({ with: String(id) })
 
   if (signedOut)
@@ -88,10 +102,11 @@ export function MessagesPage() {
           {listError} <button className="text-button" type="button" onClick={refreshList}>Try again</button>
         </div>
       )}
-      <div className="panel messages-layout">
+      <div className={`panel messages-layout${selected === null ? '' : ' has-thread'}`}>
         <nav className="messages-list" aria-labelledby="conversations-heading">
           <h2 id="conversations-heading">Messages</h2>
           <input
+            ref={search}
             type="search"
             aria-label="Find a conversation"
             placeholder="⌕  Find a conversation…"
@@ -112,7 +127,7 @@ export function MessagesPage() {
                     aria-current={row.friend.id === selected ? 'true' : undefined}
                     onClick={() => select(row.friend.id)}
                   >
-                    <Avatar username={row.friend.username} online={row.presence.status !== 'offline'} />
+                    <Avatar player={row.friend} online={row.presence.status !== 'offline'} />
                     <span className="conversation-text">
                       <strong>{row.friend.username}</strong>
                       <span className="muted">{row.last_message ? row.last_message.body : 'Say hello'}</span>
@@ -146,7 +161,7 @@ export function MessagesPage() {
 function Thread({ friendId, token, onChange }: { friendId: number; token: string; onChange: () => void }) {
   const { syncWallet } = useProfile()
   const [messages, setMessages] = useState<DirectMessage[]>([])
-  const [friend, setFriend] = useState<{ username: string; presence: Presence } | null>(null)
+  const [conversation, setConversation] = useState<Pick<Conversation, 'friend' | 'presence'> | null>(null)
   const [csrf, setCsrf] = useState(token)
   const [missing, setMissing] = useState(false)
   const [draft, setDraft] = useState('')
@@ -162,7 +177,7 @@ function Thread({ friendId, token, onChange }: { friendId: number; token: string
       getConversation(friendId, initial ? undefined : lastId.current)
         .then((value) => {
           if (!active) return
-          setFriend({ username: value.friend.username, presence: value.presence })
+          setConversation({ friend: value.friend, presence: value.presence })
           setCsrf(value.csrf_token)
           // Read receipts on my earlier messages can change, so a full load replaces the list.
           setMessages((current) => (initial ? value.messages : mergeMessages(current, value.messages)))
@@ -214,34 +229,46 @@ function Thread({ friendId, token, onChange }: { friendId: number; token: string
     }
   }
 
-  if (missing)
+  const back = (
+    <Link className="button quiet thread-back" to="/messages" replace aria-label="Back to conversations">
+      <img src={arrowLeft} alt="" />
+    </Link>
+  )
+
+  if (missing || !conversation)
     return (
-      <div className="messages-thread messages-empty">
-        <p role="alert" className="notice">You can only message players who are your friends. <Link to="/friends">Go to Friends</Link></p>
+      <div className="messages-thread">
+        {back}
+        {missing ? (
+          <p role="alert" className="notice">You can only message players who are your friends. <Link to="/friends">Go to Friends</Link></p>
+        ) : (
+          <p role="status" className="muted">Loading conversation…</p>
+        )}
       </div>
     )
-  if (!friend) return <div className="messages-thread"><p role="status" className="muted">Loading conversation…</p></div>
 
+  const { friend, presence } = conversation
   const last = messages[messages.length - 1]
   const seen = last && last.sender.id !== friendId && last.read
   return (
     <section className="messages-thread" aria-labelledby="thread-heading">
       <header className="thread-header">
-        <Avatar username={friend.username} online={friend.presence.status !== 'offline'} />
-        <div>
+        {back}
+        <Avatar player={friend} online={presence.status !== 'offline'} />
+        <div className="thread-friend">
           <h2 id="thread-heading">{friend.username}</h2>
-          <p className={`thread-presence ${friend.presence.status}`}>{presenceText(friend.presence)}</p>
+          <p className={`thread-presence ${presence.status}`}>{presenceText(presence)}</p>
           {friend.username.toLowerCase() === 'kingrocha' && <p className="thread-presence">Automated game character</p>}
         </div>
-        {friend.presence.table && (
-          <Link className="button" to={`/tables/${friend.presence.table.id}`}>Join Table</Link>
+        {presence.table && (
+          <Link className="button" to={`/tables/${presence.table.id}`}>Join Table</Link>
         )}
       </header>
       <ol className="thread-messages" aria-label={`Conversation with ${friend.username}`}>
         {messages.length === 0 && <li className="muted thread-start">No messages yet. Say hello to {friend.username}!</li>}
         {messages.map((message) => (
           <li key={message.id} className="thread-message">
-            <Avatar username={message.sender.username} online={false} />
+            <Avatar player={message.sender} />
             <div>
               <div className="thread-message-heading">
                 <strong>{message.sender.username}</strong>

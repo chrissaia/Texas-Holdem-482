@@ -68,10 +68,14 @@ def _page(queryset, after):
     return list(reversed(queryset.order_by("-id")[:PAGE_SIZE]))
 
 
+def _direct_message_player(user):
+    return {**player(user), "avatar_url": user.avatar.url if user.avatar else None}
+
+
 def direct_message_payload(message):
     return {
         "id": message.id,
-        "sender": player(message.sender),
+        "sender": _direct_message_player(message.sender),
         "body": message.body,
         "created_at": message.created_at,
         "read": message.read_at is not None,
@@ -109,7 +113,7 @@ def conversations(user):
     statuses = presence_for(user, friends)
     rows = [
         {
-            "friend": player(friend),
+            "friend": _direct_message_player(friend),
             "presence": statuses[friend.pk],
             "last_message": direct_message_payload(latest[friend.pk]) if friend.pk in latest else None,
             "unread_count": unread.get(friend.pk, 0),
@@ -128,7 +132,7 @@ def conversation(user, friend_id, after=None):
     DirectMessage.objects.filter(sender=friend, recipient=user, read_at__isnull=True).update(read_at=timezone.now())
     messages = _page(_between(user, friend), after)
     return {
-        "friend": player(friend),
+        "friend": _direct_message_player(friend),
         "presence": presence_for(user, [friend])[friend.pk],
         "messages": [direct_message_payload(message) for message in messages],
     }

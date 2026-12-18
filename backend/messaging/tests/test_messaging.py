@@ -62,13 +62,14 @@ def test_friends_can_message_each_other(registered_client, registered_user, mira
     sent = send(registered_client, dm_url(mira), "  Good game!  ")
     assert sent.status_code == 201
     assert sent.data["message"]["body"] == "Good game!"
-    assert sent.data["message"]["sender"] == {"id": registered_user.pk, "username": "registered-player"}
+    player = {"id": registered_user.pk, "username": "registered-player", "avatar_url": None}
+    assert sent.data["message"]["sender"] == player
     assert sent.data["message"]["read"] is False
     assert sent.data["csrf_token"]
 
     thread = mira_client.get(dm_url(registered_user))
     assert thread.status_code == 200
-    assert thread.data["friend"] == {"id": registered_user.pk, "username": "registered-player"}
+    assert thread.data["friend"] == player
     assert thread.data["presence"]["status"] == "online"
     assert [m["body"] for m in thread.data["messages"]] == ["Good game!"]
     assert "email" not in str(thread.data)
@@ -76,6 +77,22 @@ def test_friends_can_message_each_other(registered_client, registered_user, mira
     send(mira_client, dm_url(registered_user), "Want to play?")
     bodies = [m["body"] for m in registered_client.get(dm_url(mira)).data["messages"]]
     assert bodies == ["Good game!", "Want to play?"]
+
+
+def test_direct_messages_include_uploaded_avatar_urls(registered_client, registered_user, mira, mira_client):
+    mira.avatar.name = "avatars/mira.webp"
+    mira.save(update_fields=["avatar"])
+    expected = {"id": mira.pk, "username": "mira", "avatar_url": mira.avatar.url}
+
+    recipient = registered_client.get(LIST).data["conversations"][0]
+    assert recipient["friend"] == expected
+
+    sent = send(mira_client, dm_url(registered_user))
+    assert sent.data["message"]["sender"] == expected
+
+    thread = registered_client.get(dm_url(mira)).data
+    assert thread["friend"] == expected
+    assert thread["messages"][0]["sender"] == expected
 
 
 def test_a_plus_messages_to_kingrocha_award_10000_chips_each_time(
