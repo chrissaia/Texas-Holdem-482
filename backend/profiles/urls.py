@@ -1,7 +1,7 @@
 """Url patterns mapped to application views for avatar storage and virtual-chip rewards."""
 
 from django.urls import path
-from . import ad_management, ad_rewards, views
+from . import ad_management, ad_rewards, cosmetic_shop, views
 from .statistics import statistics
 
 app_name = "profiles"
@@ -14,6 +14,7 @@ urlpatterns = [
     path("ads/<int:pk>/start/", ad_rewards.start),
     path("ads/claim/<uuid:token>/", ad_rewards.claim),
     path("stats/", statistics, name="statistics"),
+    path("shop/", cosmetic_shop.shop, name="shop"),
     path("", views.profile, name="profile"),
     path("avatar/", views.avatar, name="avatar"),
     path("theme/", views.theme_choice, name="theme"),

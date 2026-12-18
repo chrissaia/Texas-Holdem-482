@@ -13,6 +13,8 @@ import type {
   TableList,
 } from './types'
 
+export const TABLE_LIST_POLL_MS = 10_000
+
 /** Fetch host identity, profile summary and the table form's CSRF token. */
 export const getCreationContext = () =>
   request<CreationContext>('/api/tables/creation-context/')

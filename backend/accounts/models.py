@@ -10,6 +10,9 @@ class User(AbstractUser):
     """Shared user extension point. Finn owns account and session behavior."""
 
     avatar = models.ImageField(upload_to="avatars/", blank=True, max_length=200)
+    avatar_style = models.CharField(max_length=24, blank=True, default="", editable=False)
+    table_felt = models.CharField(max_length=24, blank=True, default="", editable=False)
+    card_color = models.CharField(max_length=24, blank=True, default="", editable=False)
     chip_balance = models.PositiveBigIntegerField(default=0, editable=False)
     starting_chips_granted_at = models.DateTimeField(null=True, blank=True, editable=False)
     daily_chips_claimed_at = models.DateTimeField(null=True, blank=True, editable=False)

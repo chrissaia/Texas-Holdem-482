@@ -10,6 +10,7 @@ from rest_framework.pagination import PageNumberPagination
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
+from profiles.cosmetics import avatar_url
 from tables.permissions import can_host
 from tables.serializers import WholeNumberField
 
@@ -44,7 +45,7 @@ def player_payload(player, viewer_id=None):
     return {
         "id": player.pk,
         "username": player.username,
-        "avatar_url": player.avatar.url if player.avatar else None,
+        "avatar_url": avatar_url(player),
         "total_xp": player.total_xp,
         "rank": player.rank,
         "is_current_user": player.pk == viewer_id,

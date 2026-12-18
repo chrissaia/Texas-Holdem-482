@@ -89,7 +89,7 @@ For a custom domain, add it in **rivr-web → Settings → Custom Domains**, the
 `DJANGO_ALLOWED_HOSTS` to the bare hostname and `DJANGO_CSRF_TRUSTED_ORIGINS` to the
 full `https://` origin in **Environment**. Both support comma-separated values.
 The default Render hostname remains allowed. `TABLE_CLEANUP_INACTIVITY_MINUTES`
-defaults to `5` and `POKER_BOT_TURN_DELAY_SECONDS` defaults to `3.0`. Set a shared
+defaults to `2` and `POKER_BOT_TURN_DELAY_SECONDS` defaults to `3.0`. Set a shared
 override in `rivr-runtime` if you need to change either default. Render terminates
 TLS, and Django uses the proxy’s `X-Forwarded-Proto` header for secure cookies,
 HTTPS redirects, and CSRF origin validation.
@@ -179,9 +179,11 @@ add cost. [Render pricing](https://render.com/pricing) · [AWS S3 pricing](https
 - Verify the wallet decreases by the buy-in and increases by the remaining stack
   at cash-out. Reload after leaving, then restart the web service with test data
   and verify the saved wallet and table records persist.
-- Create an empty table, leave it unviewed for at least 5 minutes plus one
-  30-second sweep, then check **Play Poker**. Confirm a funded or active table
-  stays visible and its funds remain reserved.
+- Create an empty table and a bot-only table. Leave them unused for two minutes
+  plus one lobby refresh, then check that they disappear from **Play Poker**.
+  Confirm active hands remain visible and a player can resume a hidden waiting
+  table with their funded stack intact. The cleanup worker retires eligible
+  tables on its next 30-second sweep.
 - Before S3 setup, confirm that new avatar and ad uploads are rejected. After
   setup, upload and replace an avatar, then upload an image and video as an
   authorized ad manager. Verify that they load, the video seeks, and files still

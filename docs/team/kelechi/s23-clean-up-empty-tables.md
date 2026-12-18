@@ -22,7 +22,7 @@ by default. Check it with `docker compose logs -f cleanup-worker`. The worker
 checks every 30 seconds, even with no active browsers. The lobby reflects
 retired tables on its next fetch.
 
-The default inactivity threshold is five minutes. To change it, set
+The default inactivity threshold is two minutes. To change it, set
 `TABLE_CLEANUP_INACTIVITY_MINUTES` to a positive whole number in the root
 `.env`, then run `docker compose up -d --force-recreate backend cleanup-worker`.
 A table exactly at the cutoff can be retired on a later sweep.
@@ -43,7 +43,8 @@ For native development, activate the backend virtual environment and run
   stacks return to the shared reserve when the table retires.
 - Human seats, active hands, pending cash-outs, and issued invitations block
   cleanup. Disconnected players keep their reserved stacks under the existing
-  turn-timeout and sit-out policy.
+  turn-timeout and sit-out policy. An inactive waiting table can drop from
+  discovery while its funded players can still return through **Play Poker**.
 - Empty tables with completed hands, cash-out receipts, or chat are closed to
   preserve history. Unused tables without history are deleted. Closed tables are
   excluded from lobby results.

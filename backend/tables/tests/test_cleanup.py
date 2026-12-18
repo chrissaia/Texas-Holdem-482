@@ -363,10 +363,12 @@ def test_failed_batch_rolls_back_deletions_and_audit_entries(table_factory, rivr
 
 def test_cleanup_updates_real_lobby_and_detail_api(table_factory, rivr_admin):
     """Verify that cleanup updates real lobby and detail api."""
-    removed, kept = table_factory(), table_factory(player_count=1)
+    removed = table_factory()
+    kept = table_factory(player_count=1, last_activity_at=timezone.now())
     api = APIClient()
     before = api.get(reverse("tables:create"))
-    assert before.data["count"] == 2
+    assert [row["id"] for row in before.data["results"]] == [kept.pk]
+    assert api.get(reverse("tables:detail", args=[removed.pk])).status_code == 200
     result = admin_client(rivr_admin).post(changelist(), action_data(removed, kept, confirm=True))
     assert result.status_code == 302
     after = api.get(reverse("tables:create"))
@@ -541,13 +543,15 @@ def test_confirmation_form_retains_selection_and_does_not_delete_unselected(
 
 @pytest.mark.django_db(transaction=True)
 def test_cleanup_command_removes_stale_tables_without_lobby_traffic(settings, table_factory, bot_chip_pool):
-    settings.TABLE_CLEANUP_INACTIVITY_MINUTES = 5
-    inactive = table_factory()
-    practice = table_factory(bot_count=2)
+    settings.TABLE_CLEANUP_INACTIVITY_MINUTES = 2
+    now = timezone.now()
+    just_expired = now - timedelta(minutes=2, seconds=1)
+    inactive = table_factory(last_activity_at=just_expired)
+    practice = table_factory(bot_count=2, last_activity_at=just_expired)
     create_bot_seats(practice)
     bot_ids = list(practice.seats.values_list("user_id", flat=True))
     private = table_factory(is_public=False)
-    fresh = table_factory(last_activity_at=timezone.now())
+    fresh = table_factory(last_activity_at=now - timedelta(minutes=1))
     closed = table_factory(status=PokerTable.Status.CLOSED)
 
     output = StringIO()
@@ -592,29 +596,32 @@ def test_cleanup_worker_repeats_the_sweep_without_requests(table_factory, monkey
     assert output.getvalue().count("Deleted 1 inactive table(s).") == 2
 
 
-def test_scheduled_cutoff_uses_configured_minutes_and_ignores_reads(settings, table_factory):
-    settings.TABLE_CLEANUP_INACTIVITY_MINUTES = 5
+def test_scheduled_cutoff_uses_configured_minutes_and_ignores_reads(settings, table_factory, monkeypatch):
+    settings.TABLE_CLEANUP_INACTIVITY_MINUTES = 2
     now = timezone.now()
-    boundary = table_factory(last_activity_at=now - timedelta(minutes=5))
-    unused = table_factory(last_activity_at=now - timedelta(minutes=6))
+    monkeypatch.setattr(timezone, "now", lambda: now)
+    boundary = table_factory(last_activity_at=now - timedelta(minutes=2))
+    unused = table_factory(last_activity_at=now - timedelta(minutes=3))
     api = APIClient()
     assert api.get(reverse("tables:detail", args=[unused.pk])).status_code == 200
-    assert api.get(reverse("tables:create")).data["count"] == 2
+    assert [row["id"] for row in api.get(reverse("tables:create")).data["results"]] == [boundary.pk]
 
-    settings.TABLE_CLEANUP_INACTIVITY_MINUTES = 7
+    settings.TABLE_CLEANUP_INACTIVITY_MINUTES = 4
     assert sweep_inactive_tables(now=now).deleted_ids == ()
-    settings.TABLE_CLEANUP_INACTIVITY_MINUTES = 5
+    settings.TABLE_CLEANUP_INACTIVITY_MINUTES = 2
     assert sweep_inactive_tables(now=now).deleted_ids == (unused.pk,)
     assert PokerTable.objects.filter(pk=boundary.pk).exists()
 
 
 def test_scheduled_cleanup_preserves_disconnected_seats_and_in_progress_chips(
-    registered_user, table_factory,
+    registered_user, table_factory, bot_chip_pool,
 ):
-    occupied = table_factory()
+    occupied = table_factory(bot_count=1)
+    create_bot_seats(occupied)
     seat = TableSeat.objects.create(
         table=occupied, user=registered_user, buy_in=1000, stack=1400, is_sitting_out=True,
     )
+    PokerTable.objects.filter(pk=occupied.pk).update(player_count=2)
     # Intentionally stale count and waiting status: actual seats/hands are authoritative.
     active = table_factory()
     hand = PokerHand.objects.create(
@@ -633,6 +640,15 @@ def test_scheduled_cleanup_preserves_disconnected_seats_and_in_progress_chips(
     assert seat.stack == 1400 and seat.is_sitting_out
     assert hand.pot == 500 and hand.status == PokerHand.Status.ACTIVE
     assert pending.chips_returned is None
+    assert occupied.seats.get(user__is_bot=True).stack == 1000
+
+    api = APIClient()
+    assert [row["id"] for row in api.get(reverse("tables:create")).data["results"]] == [active.pk]
+    api.force_authenticate(registered_user)
+    assert api.get(reverse("tables:current-seat")).data["table_id"] == occupied.pk
+    game = api.get(reverse("tables:game", args=[occupied.pk]))
+    assert game.status_code == 200
+    assert game.data["viewer_seat"]["stack"] == 1400
 
 
 def test_scheduled_cleanup_archives_settled_hands_and_cash_out_receipts(

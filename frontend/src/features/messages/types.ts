@@ -4,9 +4,11 @@
  */
 import type { Player, Presence } from '../friends/types'
 
+export type MessagePlayer = Player & { avatar_url: string | null }
+
 export type DirectMessage = {
   id: number
-  sender: Player
+  sender: MessagePlayer
   body: string
   created_at: string
   /** Whether the recipient has opened the conversation since this was sent. */
@@ -14,7 +16,7 @@ export type DirectMessage = {
 }
 
 export type ConversationSummary = {
-  friend: Player
+  friend: MessagePlayer
   presence: Presence
   last_message: DirectMessage | null
   unread_count: number
@@ -27,7 +29,7 @@ export type ConversationList = {
 }
 
 export type Conversation = {
-  friend: Player
+  friend: MessagePlayer
   presence: Presence
   messages: DirectMessage[]
   csrf_token: string

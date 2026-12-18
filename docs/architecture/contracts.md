@@ -99,7 +99,7 @@ without table-delete permission cannot invoke the cleanup service.
 
 The `cleanup-worker` service runs `python manage.py cleanup_poker_tables` every
 30 seconds. The inactivity threshold is `TABLE_CLEANUP_INACTIVITY_MINUTES`
-and defaults to five minutes. Scheduled cleanup considers waiting public or
+and defaults to two minutes. Scheduled cleanup considers waiting public or
 private tables strictly older than the cutoff. The manual action still works
 only on selected public tables.
 
@@ -112,17 +112,19 @@ Tables with completed hands, cash-out receipts, or chat history are closed and
 hidden from the lobby, preserving those records. Eligible tables without
 history are deleted.
 
+Public Games and My Tables fetch updates every ten seconds. Their lists hide
+waiting tables older than the threshold, including abandoned tables with a
+funded seat. Active hands and private invitations remain visible to authorized
+players. Funded seats remain accessible from Play Poker for resuming or cashing out.
+
 Human seating changes, valid game actions, and resuming play refresh activity.
 Browsing, bot moves, and automatic timeout actions do not refresh it. A
 scheduled cash-out refreshes activity when the seat is released. A busy table is
 skipped for that sweep and can be reconsidered on a later one.
 
-Each deletion has a Django admin LogEntry containing the actor, table ID/name,
-and cleanup cutoff. Auditing and deletion commit or roll back together. Cleanup
-reports deleted/skipped counts, is repeat-safe, and is reflected in the next
-lobby API fetch. This is manual cleanup, not a scheduled job or a new public API.
-No table/user schema changes were introduced. Kelechi approved these defaults
-for implementation; teammate review and professor acceptance remain pending.
+Each manual retirement records a Django admin LogEntry with the actor, table ID,
+name, and cleanup cutoff. The audit and retirement commit or roll back together.
+Both paths are safe to rerun. Teammate review and professor acceptance remain pending.
 ## Ownership
 
 - Chris: tables, lobby, table fixtures, API contracts, creation/browsing tests.
@@ -149,6 +151,15 @@ All `/api/profile/` endpoints require an active registered session; guests and a
 - `POST /api/profile/daily-chips/`: empty JSON object `{}`. Server time is read after acquiring the account row lock. Grants exactly 500 once per UTC calendar date; no streak or rolling cooldown. Repeat claims and balance-limit failures return 409. Success returns the profile payload without `csrf_token`. Client-supplied user IDs, amounts, and timestamps are rejected (400).
 
 The creation-context `profile_summary` is private to the signed-in user and null for guests/anonymous users. Public table hosts remain `{id, username}`. Settings at `/settings` supports avatar changes alongside Kelechi's theme picker; `/rewards` supports claiming and refreshing the persisted balance. Uploaded media is served by Django only in DEBUG; Vite proxies `/media`. Production must supply a media-serving/storage configuration.
+
+The store at `/rewards` uses `GET /api/profile/shop/` for the catalog and owned
+items. CSRF-protected `POST` accepts `{action, category, item_id}`. A purchase
+uses the server's price, equips the item, and records one `cosmetic:<item_id>`
+wallet receipt under the account lock. Owned items can be equipped for free, and
+`item_id: null` restores the category's default. The profile returns equipped
+`cosmetics` for `avatar`, `felt`, and `cards`. Felt and cards are personal render
+preferences. The equipped avatar appears anywhere the account exposes its avatar
+URL, including at the table. Stock artwork is bundled with the frontend.
 
 ## S19 friends
 

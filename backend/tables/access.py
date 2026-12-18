@@ -1,8 +1,21 @@
 """Shared visibility policy for private table details, seating and spectators."""
-from django.db.models import Q
+from django.db.models import Exists, OuterRef, Q
 from django.http import Http404
 
-from .models import PokerTable, TableInvitation
+from .cleanup import inactivity_cutoff
+from .models import PokerHand, PokerTable, TableInvitation
+
+
+def listed_tables(tables):
+    """Show active, recent, or invited games while keeping seats and detail access intact."""
+    active_hands = PokerHand.objects.filter(table_id=OuterRef("pk"), status=PokerHand.Status.ACTIVE)
+    invitations = TableInvitation.objects.filter(table_id=OuterRef("pk"))
+    return tables.filter(legacy_practice=False).exclude(status=PokerTable.Status.CLOSED).filter(
+        Q(last_activity_at__gte=inactivity_cutoff())
+        | Q(status=PokerTable.Status.PLAYING)
+        | Exists(active_hands)
+        | Exists(invitations)
+    )
 
 
 def visible_tables(user):

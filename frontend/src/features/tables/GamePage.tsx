@@ -8,6 +8,7 @@ import { actionLabel, chips, STREET_NAMES, useGameActions } from './gameActions'
 import { readHintsPreference, saveHintsPreference } from './hintsPreference'
 import type { ActivePokerGame, CashOutResponse, GameActionEvent, GamePlayer, GameState, HandResultSummary } from './types'
 import { useCashOut } from './useCashOut'
+import '../profile/cosmetics.css'
 import './game.css'
 
 const SUITS: Record<string, { symbol: string; name: string; red: boolean }> = {
@@ -41,10 +42,15 @@ function PlayerSeat({ player, viewerId, handNumber, action }: {
   const privateView = player.user_id === viewerId
   const name = `${player.username}${privateView ? ' (You)' : ''}`
   const previousAction = action && handNumber !== action.hand_number
+  const [failedAvatar, setFailedAvatar] = useState<string | null>(null)
+  const avatar = player.avatar_url !== failedAvatar ? player.avatar_url : null
   return (
     <article aria-label={name} className={`game-player${player.is_turn ? ' active-turn' : ''}${player.folded ? ' folded' : ''}`}>
       <div className="player-identity">
-        <span className="player-avatar" aria-hidden="true">{player.username.slice(0, 1).toUpperCase()}</span>
+        <span className="player-avatar" aria-hidden="true">
+          {avatar ? <img src={avatar} alt="" onError={() => setFailedAvatar(avatar)} />
+            : player.username.slice(0, 1).toUpperCase()}
+        </span>
         <strong title={name}>{name}</strong>
         {player.is_dealer && <span className="dealer-chip" role="img" aria-label="Dealer" title="Dealer">D</span>}
       </div>
@@ -428,7 +434,7 @@ function GameControls({ state, onAction, pending, secondsLeft, showHints }: {
 export function GamePage() {
   const { id = '' } = useParams()
   const finishCashOut = useCashOut()
-  const { walletBalance, refresh: refreshProfile, syncWallet } = useProfile()
+  const { profile, walletBalance, refresh: refreshProfile, syncWallet } = useProfile()
   const [state, setState] = useState<GameState | null>(null)
   const [tableResult, setTableResult] = useState<HandResultSummary | null>(null)
   const [cashOutAfterResult, setCashOutAfterResult] = useState<CashOutResponse | null>(null)
@@ -718,7 +724,8 @@ export function GamePage() {
   const rebuy = state?.viewer_seat.rebuy
 
   return (
-    <div className="game-page">
+    <div className="game-page" data-felt={profile?.cosmetics?.felt ?? undefined}
+      data-card-color={profile?.cosmetics?.cards ?? undefined}>
       <Link className="back-link" to={`/tables/${id}`}>← Back to table details</Link>
       {loading && !state ? <p role="status">Loading poker table…</p> : error && !state ? (
         <section className="panel game-error" role="alert">
