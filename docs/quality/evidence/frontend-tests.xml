@@ -1,255 +1,631 @@
 <?xml version="1.0" encoding="UTF-8" ?>
-<testsuites name="vitest tests" tests="115" failures="0" errors="0" time="29.213613374">
-    <testsuite name="src/api/client.test.ts" timestamp="2026-11-03T20:54:39.795Z" hostname="Christophers-MacBook-Air.local" tests="2" failures="0" errors="0" skipped="0" time="0.013926458">
-        <testcase classname="src/api/client.test.ts" name="non-JSON server errors retain HTTP status without leaking raw HTML" time="0.011227167">
+<testsuites name="vitest tests" tests="287" failures="0" errors="0" time="29.366643918">
+    <testsuite name="src/api/client.test.ts" timestamp="2026-12-17T23:14:29.226Z" hostname="Christophers-MacBook-Air.local" tests="2" failures="0" errors="0" skipped="0" time="0.011058917">
+        <testcase classname="src/api/client.test.ts" name="non-JSON server errors retain HTTP status without leaking raw HTML" time="0.00917775">
         </testcase>
-        <testcase classname="src/api/client.test.ts" name="API errors expose field data and optional detail safely" time="0.000773583">
-        </testcase>
-    </testsuite>
-    <testsuite name="src/features/achievements/AchievementsPage.test.tsx" timestamp="2026-11-03T20:54:39.797Z" hostname="Christophers-MacBook-Air.local" tests="7" failures="0" errors="0" skipped="0" time="1.387294917">
-        <testcase classname="src/features/achievements/AchievementsPage.test.tsx" name="shows only earned details, hidden trophy slots and real XP" time="0.28461925">
-        </testcase>
-        <testcase classname="src/features/achievements/AchievementsPage.test.tsx" name="empty collection reveals no requirements" time="0.0630955">
-        </testcase>
-        <testcase classname="src/features/achievements/AchievementsPage.test.tsx" name="anonymous users receive sign in link without fetching" time="0.251566917">
-        </testcase>
-        <testcase classname="src/features/achievements/AchievementsPage.test.tsx" name="identity loading displays a status" time="0.028757875">
-        </testcase>
-        <testcase classname="src/features/achievements/AchievementsPage.test.tsx" name="failed fetch supports retry and manual refresh without awarding XP" time="0.368325166">
-        </testcase>
-        <testcase classname="src/features/achievements/AchievementsPage.test.tsx" name="late response from a previous account cannot reveal their collection" time="0.201535625">
-        </testcase>
-        <testcase classname="src/features/achievements/AchievementsPage.test.tsx" name="reveals repeat XP only for an earned repeatable trophy" time="0.187290875">
+        <testcase classname="src/api/client.test.ts" name="API errors expose field data and optional detail safely" time="0.000245625">
         </testcase>
     </testsuite>
-    <testsuite name="src/features/auth/AuthPages.test.tsx" timestamp="2026-11-03T20:54:39.798Z" hostname="Christophers-MacBook-Air.local" tests="14" failures="0" errors="0" skipped="0" time="5.828947958">
-        <testcase classname="src/features/auth/AuthPages.test.tsx" name="signs in with the session CSRF token and returns home as that player" time="1.594912416">
+    <testsuite name="src/components/ProfileMenu.test.tsx" timestamp="2026-12-17T23:14:29.226Z" hostname="Christophers-MacBook-Air.local" tests="7" failures="0" errors="0" skipped="0" time="0.449133042">
+        <testcase classname="src/components/ProfileMenu.test.tsx" name="avatar and chevron share an accessible toggle; Escape restores focus" time="0.232909792">
         </testcase>
-        <testcase classname="src/features/auth/AuthPages.test.tsx" name="shows the generic invalid-credentials message and stays on sign in" time="0.428011792">
+        <testcase classname="src/components/ProfileMenu.test.tsx" name="outside pointer and focus leaving dismiss account shortcuts" time="0.049191542">
         </testcase>
-        <testcase classname="src/features/auth/AuthPages.test.tsx" name="blank sign-in fields are flagged without calling the API" time="0.306276208">
+        <testcase classname="src/components/ProfileMenu.test.tsx" name="signed-out visitors get account entry links" time="0.014070583">
         </testcase>
-        <testcase classname="src/features/auth/AuthPages.test.tsx" name="features without backend support are visibly unavailable" time="0.331335959">
+        <testcase classname="src/components/ProfileMenu.test.tsx" name="sign out obtains fresh CSRF, ends the session and navigates to login" time="0.044144792">
         </testcase>
-        <testcase classname="src/features/auth/AuthPages.test.tsx" name="registers with only the three API fields and signs the player in" time="0.483073125">
+        <testcase classname="src/components/ProfileMenu.test.tsx" name="failed sign out leaves the session intact and offers retry" time="0.032633625">
         </testcase>
-        <testcase classname="src/features/auth/AuthPages.test.tsx" name="mismatched passwords and a missing age confirmation block registration" time="0.312090084">
+        <testcase classname="src/components/ProfileMenu.test.tsx" name="Manage ads shortcut follows the permission flag (true)" time="0.024360708">
         </testcase>
-        <testcase classname="src/features/auth/AuthPages.test.tsx" name="server field errors appear under the matching registration field" time="0.350285291">
-        </testcase>
-        <testcase classname="src/features/auth/AuthPages.test.tsx" name="starts a guest session with the trimmed name" time="0.353846167">
-        </testcase>
-        <testcase classname="src/features/auth/AuthPages.test.tsx" name="rejects too-short guest names locally and shows server name errors" time="0.376254166">
-        </testcase>
-        <testcase classname="src/features/auth/AuthPages.test.tsx" name="a CSRF failure asks the player to retry and fetches a fresh token" time="0.283497958">
-        </testcase>
-        <testcase classname="src/features/auth/AuthPages.test.tsx" name="a network failure while submitting shows a connection message" time="0.469744375">
-        </testcase>
-        <testcase classname="src/features/auth/AuthPages.test.tsx" name="a failed session check can be retried" time="0.196084083">
-        </testcase>
-        <testcase classname="src/features/auth/AuthPages.test.tsx" name="signed-in players see who they are and can sign out" time="0.219764208">
-        </testcase>
-        <testcase classname="src/features/auth/AuthPages.test.tsx" name="guests are labelled as guests, and a failed sign-out is reported" time="0.121208959">
+        <testcase classname="src/components/ProfileMenu.test.tsx" name="Manage ads shortcut follows the permission flag (false)" time="0.049656167">
         </testcase>
     </testsuite>
-    <testsuite name="src/features/auth/validation.test.ts" timestamp="2026-11-03T20:54:39.800Z" hostname="Christophers-MacBook-Air.local" tests="14" failures="0" errors="0" skipped="0" time="0.009210416">
-        <testcase classname="src/features/auth/validation.test.ts" name="a complete registration form passes" time="0.004132334">
+    <testsuite name="src/features/achievements/AchievementsPage.test.tsx" timestamp="2026-12-17T23:14:29.227Z" hostname="Christophers-MacBook-Air.local" tests="7" failures="0" errors="0" skipped="0" time="0.598613292">
+        <testcase classname="src/features/achievements/AchievementsPage.test.tsx" name="shows only earned details, hidden trophy slots and real XP" time="0.228983541">
         </testcase>
-        <testcase classname="src/features/auth/validation.test.ts" name="registration rejects { email: &apos;  &apos; }" time="0.000452333">
+        <testcase classname="src/features/achievements/AchievementsPage.test.tsx" name="empty collection reveals no requirements" time="0.030461542">
         </testcase>
-        <testcase classname="src/features/auth/validation.test.ts" name="registration rejects { username: &apos;ab&apos; }" time="0.000369083">
+        <testcase classname="src/features/achievements/AchievementsPage.test.tsx" name="anonymous users receive sign in link without fetching" time="0.113465583">
         </testcase>
-        <testcase classname="src/features/auth/validation.test.ts" name="registration rejects { …(1) }" time="0.00029125">
+        <testcase classname="src/features/achievements/AchievementsPage.test.tsx" name="identity loading displays a status" time="0.024575291">
         </testcase>
-        <testcase classname="src/features/auth/validation.test.ts" name="registration rejects { username: &apos;Finn!&apos; }" time="0.00016175">
+        <testcase classname="src/features/achievements/AchievementsPage.test.tsx" name="failed fetch supports retry and manual refresh without awarding XP" time="0.085273833">
         </testcase>
-        <testcase classname="src/features/auth/validation.test.ts" name="registration rejects { password: &apos;&apos;, confirm: &apos;&apos; }" time="0.000309875">
+        <testcase classname="src/features/achievements/AchievementsPage.test.tsx" name="late response from a previous account cannot reveal their collection" time="0.045427958">
         </testcase>
-        <testcase classname="src/features/auth/validation.test.ts" name="registration rejects { confirm: &apos;different&apos; }" time="0.000282334">
-        </testcase>
-        <testcase classname="src/features/auth/validation.test.ts" name="registration rejects { age: false }" time="0.000147875">
-        </testcase>
-        <testcase classname="src/features/auth/validation.test.ts" name="login requires both fields" time="0.000505667">
-        </testcase>
-        <testcase classname="src/features/auth/validation.test.ts" name="guest name &quot;River Jay&quot;" time="0.000232917">
-        </testcase>
-        <testcase classname="src/features/auth/validation.test.ts" name="guest name &quot;  Ri  &quot;" time="0.000175167">
-        </testcase>
-        <testcase classname="src/features/auth/validation.test.ts" name="guest name &quot;R&quot;" time="0.000137">
-        </testcase>
-        <testcase classname="src/features/auth/validation.test.ts" name="guest name &quot;xxxxxxxxxxxxxxxxxxxxx&quot;" time="0.000126958">
-        </testcase>
-        <testcase classname="src/features/auth/validation.test.ts" name="guest name &quot;River.Jay&quot;" time="0.000125958">
+        <testcase classname="src/features/achievements/AchievementsPage.test.tsx" name="reveals repeat XP only for an earned repeatable trophy" time="0.068169625">
         </testcase>
     </testsuite>
-    <testsuite name="src/features/leaderboard/LeaderboardPage.test.tsx" timestamp="2026-11-03T20:54:39.802Z" hostname="Christophers-MacBook-Air.local" tests="8" failures="0" errors="0" skipped="0" time="0.994969">
-        <testcase classname="src/features/leaderboard/LeaderboardPage.test.tsx" name="renders real XP, shared rank and current user without fake stats" time="0.471899333">
+    <testsuite name="src/features/achievements/RewardNotifications.test.tsx" timestamp="2026-12-17T23:14:29.227Z" hostname="Christophers-MacBook-Air.local" tests="3" failures="0" errors="0" skipped="0" time="0.176925792">
+        <testcase classname="src/features/achievements/RewardNotifications.test.tsx" name="old rewards stay quiet; new XP and trophies stack once and can be dismissed" time="0.16679625">
         </testcase>
-        <testcase classname="src/features/leaderboard/LeaderboardPage.test.tsx" name="empty leaderboard has no made-up podium" time="0.018816791">
+        <testcase classname="src/features/achievements/RewardNotifications.test.tsx" name="failed checks retain the baseline and repeat XP does not repeat a trophy" time="0.00556525">
         </testcase>
-        <testcase classname="src/features/leaderboard/LeaderboardPage.test.tsx" name="anonymous viewing omits personal ranking and supports dynamic avatars" time="0.041864042">
-        </testcase>
-        <testcase classname="src/features/leaderboard/LeaderboardPage.test.tsx" name="pagination requests page 2 and preserves server ranks" time="0.218237958">
-        </testcase>
-        <testcase classname="src/features/leaderboard/LeaderboardPage.test.tsx" name="bad page errors allow page 1 recovery" time="0.061573708">
-        </testcase>
-        <testcase classname="src/features/leaderboard/LeaderboardPage.test.tsx" name="failed load supports retry and manual refresh" time="0.127669375">
-        </testcase>
-        <testcase classname="src/features/leaderboard/LeaderboardPage.test.tsx" name="late response from prior account is ignored after remount" time="0.013180875">
-        </testcase>
-        <testcase classname="src/features/leaderboard/LeaderboardPage.test.tsx" name="three podium entries use the server competition ranks" time="0.039442542">
+        <testcase classname="src/features/achievements/RewardNotifications.test.tsx" name="unmount ignores late responses and clears polling" time="0.003650083">
         </testcase>
     </testsuite>
-    <testsuite name="src/features/profile/ProfilePages.test.tsx" timestamp="2026-11-03T20:54:39.803Z" hostname="Christophers-MacBook-Air.local" tests="16" failures="0" errors="0" skipped="0" time="3.934654166">
-        <testcase classname="src/features/profile/ProfilePages.test.tsx" name="avatar upload uses multipart CSRF and updates account plus both shell avatars" time="1.2063615">
+    <testsuite name="src/features/auth/AuthPages.test.tsx" timestamp="2026-12-17T23:14:29.228Z" hostname="Christophers-MacBook-Air.local" tests="14" failures="0" errors="0" skipped="0" time="1.923544417">
+        <testcase classname="src/features/auth/AuthPages.test.tsx" name="signs in with the session CSRF token and returns home as that player" time="0.429261792">
         </testcase>
-        <testcase classname="src/features/profile/ProfilePages.test.tsx" name="rejects invalid avatar before upload" time="0.241776375">
+        <testcase classname="src/features/auth/AuthPages.test.tsx" name="shows the generic invalid-credentials message and stays on sign in" time="0.144204667">
         </testcase>
-        <testcase classname="src/features/profile/ProfilePages.test.tsx" name="rejects invalid avatar before upload" time="0.269117125">
+        <testcase classname="src/features/auth/AuthPages.test.tsx" name="blank sign-in fields are flagged without calling the API" time="0.148826792">
         </testcase>
-        <testcase classname="src/features/profile/ProfilePages.test.tsx" name="avatar server error 400 preserves retry feedback" time="0.341871167">
+        <testcase classname="src/features/auth/AuthPages.test.tsx" name="features without backend support are visibly unavailable" time="0.083075875">
         </testcase>
-        <testcase classname="src/features/profile/ProfilePages.test.tsx" name="avatar server error 403 preserves retry feedback" time="0.22201625">
+        <testcase classname="src/features/auth/AuthPages.test.tsx" name="registers with only the three API fields and signs the player in" time="0.178576834">
         </testcase>
-        <testcase classname="src/features/profile/ProfilePages.test.tsx" name="avatar server error 500 preserves retry feedback" time="0.263786667">
+        <testcase classname="src/features/auth/AuthPages.test.tsx" name="mismatched passwords and a missing age confirmation block registration" time="0.09529125">
         </testcase>
-        <testcase classname="src/features/profile/ProfilePages.test.tsx" name="daily claim sends empty JSON and CSRF, updates displayed balance and disables repeats" time="0.237122208">
+        <testcase classname="src/features/auth/AuthPages.test.tsx" name="server field errors appear under the matching registration field" time="0.164130458">
         </testcase>
-        <testcase classname="src/features/profile/ProfilePages.test.tsx" name="existing account balance and already claimed reward persist on reload" time="0.136136125">
+        <testcase classname="src/features/auth/AuthPages.test.tsx" name="starts a guest session with the trimmed name" time="0.134297583">
         </testcase>
-        <testcase classname="src/features/profile/ProfilePages.test.tsx" name="daily error 403 does not invent a successful payout" time="0.156953125">
+        <testcase classname="src/features/auth/AuthPages.test.tsx" name="rejects too-short guest names locally and shows server name errors" time="0.096411417">
         </testcase>
-        <testcase classname="src/features/profile/ProfilePages.test.tsx" name="daily error 409 does not invent a successful payout" time="0.2774755">
+        <testcase classname="src/features/auth/AuthPages.test.tsx" name="a CSRF failure asks the player to retry and fetches a fresh token" time="0.081911958">
         </testcase>
-        <testcase classname="src/features/profile/ProfilePages.test.tsx" name="daily error 503 does not invent a successful payout" time="0.154771417">
+        <testcase classname="src/features/auth/AuthPages.test.tsx" name="a network failure while submitting shows a connection message" time="0.092442333">
         </testcase>
-        <testcase classname="src/features/profile/ProfilePages.test.tsx" name="duplicate clicks are blocked while a claim is pending" time="0.146540458">
+        <testcase classname="src/features/auth/AuthPages.test.tsx" name="a failed session check can be retried" time="0.049177458">
         </testcase>
-        <testcase classname="src/features/profile/ProfilePages.test.tsx" name="anonymous and guest views require a registered account" time="0.067208375">
+        <testcase classname="src/features/auth/AuthPages.test.tsx" name="signed-in players see who they are and can sign out" time="0.105126209">
         </testcase>
-        <testcase classname="src/features/profile/ProfilePages.test.tsx" name="profile loading errors are retryable" time="0.161342875">
-        </testcase>
-        <testcase classname="src/features/profile/ProfilePages.test.tsx" name="midnight timer refreshes eligibility rather than granting client-side chips" time="0.02822375">
-        </testcase>
-        <testcase classname="src/features/profile/ProfilePages.test.tsx" name="switching accounts ignores an in-flight previous owner response" time="0.021738792">
+        <testcase classname="src/features/auth/AuthPages.test.tsx" name="guests are labelled as guests, and a failed sign-out is reported" time="0.118826208">
         </testcase>
     </testsuite>
-    <testsuite name="src/features/tables/CreateTablePage.test.tsx" timestamp="2026-11-03T20:54:39.805Z" hostname="Christophers-MacBook-Air.local" tests="12" failures="0" errors="0" skipped="0" time="6.72121425">
-        <testcase classname="src/features/tables/CreateTablePage.test.tsx" name="creates a real-shaped public table request with CSRF and reads saved details" time="1.986585833">
+    <testsuite name="src/features/auth/validation.test.ts" timestamp="2026-12-17T23:14:29.229Z" hostname="Christophers-MacBook-Air.local" tests="14" failures="0" errors="0" skipped="0" time="0.003075459">
+        <testcase classname="src/features/auth/validation.test.ts" name="a complete registration form passes" time="0.001375875">
         </testcase>
-        <testcase classname="src/features/tables/CreateTablePage.test.tsx" name="validates empty name, blind relationship and minimum balance before sending" time="0.500870083">
+        <testcase classname="src/features/auth/validation.test.ts" name="registration rejects { email: &apos;  &apos; }" time="0.000164667">
         </testcase>
-        <testcase classname="src/features/tables/CreateTablePage.test.tsx" name="seat selection updates summary, and create another resets the form" time="0.539323833">
+        <testcase classname="src/features/auth/validation.test.ts" name="registration rejects { username: &apos;ab&apos; }" time="0.000066417">
         </testcase>
-        <testcase classname="src/features/tables/CreateTablePage.test.tsx" name="anonymous users may configure but cannot submit" time="0.4114005">
+        <testcase classname="src/features/auth/validation.test.ts" name="registration rejects { …(1) }" time="0.0000505">
         </testcase>
-        <testcase classname="src/features/tables/CreateTablePage.test.tsx" name="context error is retryable and loading disables creation" time="0.276137125">
+        <testcase classname="src/features/auth/validation.test.ts" name="registration rejects { username: &apos;Finn!&apos; }" time="0.000046166">
         </testcase>
-        <testcase classname="src/features/tables/CreateTablePage.test.tsx" name="handles server error 400 without losing form values" time="0.416262625">
+        <testcase classname="src/features/auth/validation.test.ts" name="registration rejects { password: &apos;&apos;, confirm: &apos;&apos; }" time="0.000046375">
         </testcase>
-        <testcase classname="src/features/tables/CreateTablePage.test.tsx" name="handles server error 403 without losing form values" time="0.549389083">
+        <testcase classname="src/features/auth/validation.test.ts" name="registration rejects { confirm: &apos;different&apos; }" time="0.00004425">
         </testcase>
-        <testcase classname="src/features/tables/CreateTablePage.test.tsx" name="handles server error 503 without losing form values" time="0.639299833">
+        <testcase classname="src/features/auth/validation.test.ts" name="registration rejects { age: false }" time="0.00004425">
         </testcase>
-        <testcase classname="src/features/tables/CreateTablePage.test.tsx" name="network failure reports a useful error without automatic POST retry" time="0.244162625">
+        <testcase classname="src/features/auth/validation.test.ts" name="login requires both fields" time="0.000188541">
         </testcase>
-        <testcase classname="src/features/tables/CreateTablePage.test.tsx" name="disables duplicate submissions while waiting" time="0.318629208">
+        <testcase classname="src/features/auth/validation.test.ts" name="guest name &quot;River Jay&quot;" time="0.000082125">
         </testcase>
-        <testcase classname="src/features/tables/CreateTablePage.test.tsx" name="cancel returns home without creating, and home opens creation" time="0.43966075">
+        <testcase classname="src/features/auth/validation.test.ts" name="guest name &quot;  Ri  &quot;" time="0.000058834">
         </testcase>
-        <testcase classname="src/features/tables/CreateTablePage.test.tsx" name="missing table and unknown route have useful recovery links" time="0.396910292">
+        <testcase classname="src/features/auth/validation.test.ts" name="guest name &quot;R&quot;" time="0.000048875">
         </testcase>
-    </testsuite>
-    <testsuite name="src/features/tables/LobbyPage.test.tsx" timestamp="2026-11-03T20:54:39.807Z" hostname="Christophers-MacBook-Air.local" tests="13" failures="0" errors="0" skipped="0" time="8.099488042">
-        <testcase classname="src/features/tables/LobbyPage.test.tsx" name="loads public database-shaped data and opens saved table details" time="1.680729959">
+        <testcase classname="src/features/auth/validation.test.ts" name="guest name &quot;xxxxxxxxxxxxxxxxxxxxx&quot;" time="0.000045333">
         </testcase>
-        <testcase classname="src/features/tables/LobbyPage.test.tsx" name="search submits trimmed terms and filters/sort combine in URL requests" time="1.137574334">
-        </testcase>
-        <testcase classname="src/features/tables/LobbyPage.test.tsx" name="filter changes reset page and browser back restores previous filters" time="0.817543375">
-        </testcase>
-        <testcase classname="src/features/tables/LobbyPage.test.tsx" name="pagination preserves filters and updates the matching range" time="0.360133334">
-        </testcase>
-        <testcase classname="src/features/tables/LobbyPage.test.tsx" name="empty lobby invites creation without fake rows" time="0.21091875">
-        </testcase>
-        <testcase classname="src/features/tables/LobbyPage.test.tsx" name="no-match message and reset clear search, filters, sorting, and page" time="0.329030875">
-        </testcase>
-        <testcase classname="src/features/tables/LobbyPage.test.tsx" name="server error 400 is actionable and retryable" time="0.447674916">
-        </testcase>
-        <testcase classname="src/features/tables/LobbyPage.test.tsx" name="server error 404 is actionable and retryable" time="0.557102083">
-        </testcase>
-        <testcase classname="src/features/tables/LobbyPage.test.tsx" name="server error 503 is actionable and retryable" time="0.397796208">
-        </testcase>
-        <testcase classname="src/features/tables/LobbyPage.test.tsx" name="network failure can recover and manual refresh gets current occupancy" time="0.715280417">
-        </testcase>
-        <testcase classname="src/features/tables/LobbyPage.test.tsx" name="out-of-order responses cannot replace the latest search" time="0.510269">
-        </testcase>
-        <testcase classname="src/features/tables/LobbyPage.test.tsx" name="full and playing statuses are distinct and unimplemented actions remain disabled" time="0.240918708">
-        </testcase>
-        <testcase classname="src/features/tables/LobbyPage.test.tsx" name="creation appears in lobby through the new success link" time="0.692271625">
+        <testcase classname="src/features/auth/validation.test.ts" name="guest name &quot;River.Jay&quot;" time="0.000044125">
         </testcase>
     </testsuite>
-    <testsuite name="src/features/tables/validation.test.ts" timestamp="2026-11-03T20:54:39.809Z" hostname="Christophers-MacBook-Air.local" tests="12" failures="0" errors="0" skipped="0" time="0.04467375">
-        <testcase classname="src/features/tables/validation.test.ts" name="accepts 2 seats with valid chip settings" time="0.004393833">
+    <testsuite name="src/features/disclaimer/DisclaimerPage.test.tsx" timestamp="2026-12-17T23:14:29.230Z" hostname="Christophers-MacBook-Air.local" tests="4" failures="0" errors="0" skipped="0" time="0.278352333">
+        <testcase classname="src/features/disclaimer/DisclaimerPage.test.tsx" name="a guest can read and accept the disclaimer" time="0.215575125">
         </testcase>
-        <testcase classname="src/features/tables/validation.test.ts" name="accepts 4 seats with valid chip settings" time="0.000294">
+        <testcase classname="src/features/disclaimer/DisclaimerPage.test.tsx" name="anonymous visitors are asked to sign in or continue as a guest" time="0.015945333">
         </testcase>
-        <testcase classname="src/features/tables/validation.test.ts" name="accepts 6 seats with valid chip settings" time="0.000409875">
+        <testcase classname="src/features/disclaimer/DisclaimerPage.test.tsx" name="an account that already accepted sees confirmation, not the form" time="0.005133875">
         </testcase>
-        <testcase classname="src/features/tables/validation.test.ts" name="accepts 8 seats with valid chip settings" time="0.000150208">
-        </testcase>
-        <testcase classname="src/features/tables/validation.test.ts" name="accepts 9 seats with valid chip settings" time="0.000126458">
-        </testcase>
-        <testcase classname="src/features/tables/validation.test.ts" name="rejects invalid chip value 0" time="0.031354541">
-        </testcase>
-        <testcase classname="src/features/tables/validation.test.ts" name="rejects invalid chip value -1" time="0.0002495">
-        </testcase>
-        <testcase classname="src/features/tables/validation.test.ts" name="rejects invalid chip value 0.5" time="0.000190917">
-        </testcase>
-        <testcase classname="src/features/tables/validation.test.ts" name="rejects invalid chip value NaN" time="0.000991209">
-        </testcase>
-        <testcase classname="src/features/tables/validation.test.ts" name="rejects invalid chip value Infinity" time="0.000248958">
-        </testcase>
-        <testcase classname="src/features/tables/validation.test.ts" name="rejects invalid chip value 2147483648" time="0.000227625">
-        </testcase>
-        <testcase classname="src/features/tables/validation.test.ts" name="rejects invalid seat counts, long names and unaffordable starting stacks" time="0.002489333">
+        <testcase classname="src/features/disclaimer/DisclaimerPage.test.tsx" name="a session failure is reported" time="0.039938708">
         </testcase>
     </testsuite>
-    <testsuite name="src/features/themes/themeAchievement.test.tsx" timestamp="2026-11-03T20:54:39.810Z" hostname="Christophers-MacBook-Air.local" tests="6" failures="0" errors="0" skipped="0" time="0.382853625">
-        <testcase classname="src/features/themes/themeAchievement.test.tsx" name="explicit theme change persists with CSRF, without a trophy announcement" time="0.130710542">
+    <testsuite name="src/features/friends/FriendsOnline.test.tsx" timestamp="2026-12-17T23:14:29.230Z" hostname="Christophers-MacBook-Air.local" tests="3" failures="0" errors="0" skipped="0" time="0.210542833">
+        <testcase classname="src/features/friends/FriendsOnline.test.tsx" name="shows the count with a link to the friends page" time="0.12970825">
         </testcase>
-        <testcase classname="src/features/themes/themeAchievement.test.tsx" name="anonymous themes remain local and cannot claim an achievement" time="0.018181167">
+        <testcase classname="src/features/friends/FriendsOnline.test.tsx" name="uses the singular for one friend" time="0.025338417">
         </testcase>
-        <testcase classname="src/features/themes/themeAchievement.test.tsx" name="unchanged theme does not submit an action" time="0.009185291">
-        </testcase>
-        <testcase classname="src/features/themes/themeAchievement.test.tsx" name="failed account update preserves the browser theme and reports failure" time="0.191929042">
-        </testcase>
-        <testcase classname="src/features/themes/themeAchievement.test.tsx" name="fetches a CSRF token when the profile is still loading" time="0.023999917">
-        </testcase>
-        <testcase classname="src/features/themes/themeAchievement.test.tsx" name="waits for account identity before accepting theme changes" time="0.006427583">
+        <testcase classname="src/features/friends/FriendsOnline.test.tsx" name="polls for updates and hides itself when the request fails" time="0.053270875">
         </testcase>
     </testsuite>
-    <testsuite name="src/features/themes/themes.test.tsx" timestamp="2026-11-03T20:54:39.811Z" hostname="Christophers-MacBook-Air.local" tests="11" failures="0" errors="0" skipped="0" time="1.796380792">
-        <testcase classname="src/features/themes/themes.test.tsx" name="defaults to dark and initializes the document before React renders" time="0.543018917">
+    <testsuite name="src/features/friends/FriendsPage.test.tsx" timestamp="2026-12-17T23:14:29.230Z" hostname="Christophers-MacBook-Air.local" tests="22" failures="0" errors="0" skipped="0" time="3.070547667">
+        <testcase classname="src/features/friends/FriendsPage.test.tsx" name="shows friends, incoming and sent requests from the API" time="0.434107792">
         </testcase>
-        <testcase classname="src/features/themes/themes.test.tsx" name="restores saved dark on a new mount" time="0.048697">
+        <testcase classname="src/features/friends/FriendsPage.test.tsx" name="Message opens the conversation; later-story features stay unavailable" time="0.123160208">
         </testcase>
-        <testcase classname="src/features/themes/themes.test.tsx" name="restores saved light on a new mount" time="0.031969875">
+        <testcase classname="src/features/friends/FriendsPage.test.tsx" name="sends a trimmed username with the CSRF token and shows the result" time="0.279139041">
         </testcase>
-        <testcase classname="src/features/themes/themes.test.tsx" name="falls back for invalid saved value invalid" time="0.000839334">
+        <testcase classname="src/features/friends/FriendsPage.test.tsx" name="a crossed request reports the new friendship" time="0.10642975">
         </testcase>
-        <testcase classname="src/features/themes/themes.test.tsx" name="falls back for invalid saved value LIGHT" time="0.00029925">
+        <testcase classname="src/features/friends/FriendsPage.test.tsx" name="a blank username is flagged without calling the API" time="0.121648458">
         </testcase>
-        <testcase classname="src/features/themes/themes.test.tsx" name="falls back for invalid saved value " time="0.000252834">
+        <testcase classname="src/features/friends/FriendsPage.test.tsx" name="server errors appear under the field or as an alert" time="0.352373125">
         </testcase>
-        <testcase classname="src/features/themes/themes.test.tsx" name="switches both ways and restores the saved selection after remounting" time="0.068424958">
+        <testcase classname="src/features/friends/FriendsPage.test.tsx" name="Accept calls the request endpoint" time="0.081910041">
         </testcase>
-        <testcase classname="src/features/themes/themes.test.tsx" name="unreadable storage does not prevent startup" time="0.013092333">
+        <testcase classname="src/features/friends/FriendsPage.test.tsx" name="Decline calls the request endpoint" time="0.0889705">
         </testcase>
-        <testcase classname="src/features/themes/themes.test.tsx" name="changes the current theme and explains failed persistence, then recovers" time="0.080837375">
+        <testcase classname="src/features/friends/FriendsPage.test.tsx" name="Cancel calls the request endpoint" time="0.065751833">
         </testcase>
-        <testcase classname="src/features/themes/themes.test.tsx" name="keeps browser preference across navigation for host null" time="0.526346416">
+        <testcase classname="src/features/friends/FriendsPage.test.tsx" name="removing a friend asks for confirmation first" time="0.116805916">
         </testcase>
-        <testcase classname="src/features/themes/themes.test.tsx" name="keeps browser preference across navigation for host {&quot;id&quot;:7,&quot;username&quot;:&quot;Kelechi&quot;}" time="0.473236792">
+        <testcase classname="src/features/friends/FriendsPage.test.tsx" name="a request answered elsewhere shows a message and reloads the lists" time="0.040808625">
+        </testcase>
+        <testcase classname="src/features/friends/FriendsPage.test.tsx" name="an expired session and a lost connection are reported" time="0.139619458">
+        </testcase>
+        <testcase classname="src/features/friends/FriendsPage.test.tsx" name="only one action is sent while another is in flight" time="0.130547625">
+        </testcase>
+        <testcase classname="src/features/friends/FriendsPage.test.tsx" name="the Requests tab hides the friend cards and Add Friend focuses the search" time="0.087746">
+        </testcase>
+        <testcase classname="src/features/friends/FriendsPage.test.tsx" name="empty lists explain what to do next" time="0.039946166">
+        </testcase>
+        <testcase classname="src/features/friends/FriendsPage.test.tsx" name="guests and signed-out visitors are asked to sign in" time="0.105607">
+        </testcase>
+        <testcase classname="src/features/friends/FriendsPage.test.tsx" name="a failed load can be retried" time="0.069417875">
+        </testcase>
+        <testcase classname="src/features/friends/FriendsPage.test.tsx" name="friend search offers up to five matching names and selected name is submitted" time="0.3252965">
+        </testcase>
+        <testcase classname="src/features/friends/FriendsPage.test.tsx" name="S20: friends show Playing, Online or Offline with the table they are at" time="0.076361958">
+        </testcase>
+        <testcase classname="src/features/friends/FriendsPage.test.tsx" name="S20: the Online tab lists friends at a table first, then online, and hides offline friends" time="0.109205209">
+        </testcase>
+        <testcase classname="src/features/friends/FriendsPage.test.tsx" name="S20: the Online tab explains when nobody is online" time="0.039865125">
+        </testcase>
+        <testcase classname="src/features/friends/FriendsPage.test.tsx" name="S20: the page refreshes online status while open" time="0.132754959">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/features/leaderboard/LeaderboardPage.test.tsx" timestamp="2026-12-17T23:14:29.232Z" hostname="Christophers-MacBook-Air.local" tests="8" failures="0" errors="0" skipped="0" time="0.483483042">
+        <testcase classname="src/features/leaderboard/LeaderboardPage.test.tsx" name="renders real XP, shared rank and current user without fake stats" time="0.2461745">
+        </testcase>
+        <testcase classname="src/features/leaderboard/LeaderboardPage.test.tsx" name="empty leaderboard has no made-up podium" time="0.009233208">
+        </testcase>
+        <testcase classname="src/features/leaderboard/LeaderboardPage.test.tsx" name="anonymous viewing omits personal ranking and supports dynamic avatars" time="0.01352275">
+        </testcase>
+        <testcase classname="src/features/leaderboard/LeaderboardPage.test.tsx" name="pagination requests page 2 and preserves server ranks" time="0.084688583">
+        </testcase>
+        <testcase classname="src/features/leaderboard/LeaderboardPage.test.tsx" name="bad page errors allow page 1 recovery" time="0.03276975">
+        </testcase>
+        <testcase classname="src/features/leaderboard/LeaderboardPage.test.tsx" name="failed load supports retry and manual refresh" time="0.072955375">
+        </testcase>
+        <testcase classname="src/features/leaderboard/LeaderboardPage.test.tsx" name="late response from prior account is ignored after remount" time="0.005718625">
+        </testcase>
+        <testcase classname="src/features/leaderboard/LeaderboardPage.test.tsx" name="three podium entries use the server competition ranks" time="0.016624625">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/features/messages/MessagesPage.test.tsx" timestamp="2026-12-17T23:14:29.232Z" hostname="Christophers-MacBook-Air.local" tests="10" failures="0" errors="0" skipped="0" time="0.572587625">
+        <testcase classname="src/features/messages/MessagesPage.test.tsx" name="lists conversations and opens the most recent one with its history" time="0.263492417">
+        </testcase>
+        <testcase classname="src/features/messages/MessagesPage.test.tsx" name="?with= opens a friend with no messages yet, and Enter sends with CSRF" time="0.05763675">
+        </testcase>
+        <testcase classname="src/features/messages/MessagesPage.test.tsx" name="a+ reward updates the wallet and confirms the easter egg" time="0.070906583">
+        </testcase>
+        <testcase classname="src/features/messages/MessagesPage.test.tsx" name="choosing a conversation and filtering the list" time="0.052323917">
+        </testcase>
+        <testcase classname="src/features/messages/MessagesPage.test.tsx" name="new messages arrive by polling" time="0.049809833">
+        </testcase>
+        <testcase classname="src/features/messages/MessagesPage.test.tsx" name="a refused send keeps the draft and explains why" time="0.043235583">
+        </testcase>
+        <testcase classname="src/features/messages/MessagesPage.test.tsx" name="a non-friend conversation explains that only friends can be messaged" time="0.007381292">
+        </testcase>
+        <testcase classname="src/features/messages/MessagesPage.test.tsx" name="signed-out visitors and players without friends are guided" time="0.0062565">
+        </testcase>
+        <testcase classname="src/features/messages/MessagesPage.test.tsx" name="a player with no friends is pointed to the Friends page" time="0.00668225">
+        </testcase>
+        <testcase classname="src/features/messages/MessagesPage.test.tsx" name="a failed list load can be retried" time="0.013182791">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/features/messages/TableChat.test.tsx" timestamp="2026-12-17T23:14:29.233Z" hostname="Christophers-MacBook-Air.local" tests="5" failures="0" errors="0" skipped="0" time="0.508509667">
+        <testcase classname="src/features/messages/TableChat.test.tsx" name="seated players can send typed messages and quick replies" time="0.309325083">
+        </testcase>
+        <testcase classname="src/features/messages/TableChat.test.tsx" name="players who are not seated can read but not post" time="0.026868">
+        </testcase>
+        <testcase classname="src/features/messages/TableChat.test.tsx" name="polling adds new lines and notices a new seat" time="0.088922">
+        </testcase>
+        <testcase classname="src/features/messages/TableChat.test.tsx" name="a refused post explains why and losing the seat hides the form" time="0.04918425">
+        </testcase>
+        <testcase classname="src/features/messages/TableChat.test.tsx" name="signed-out and failed loads are explained" time="0.031876166">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/features/messages/format.test.ts" timestamp="2026-12-17T23:14:29.233Z" hostname="Christophers-MacBook-Air.local" tests="3" failures="0" errors="0" skipped="0" time="0.033911375">
+        <testcase classname="src/features/messages/format.test.ts" name="times show the clock for today and the date otherwise" time="0.031491834">
+        </testcase>
+        <testcase classname="src/features/messages/format.test.ts" name="merging skips messages already shown and keeps order" time="0.00052525">
+        </testcase>
+        <testcase classname="src/features/messages/format.test.ts" name="send errors prefer the server message" time="0.000239208">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/features/moderation/AdminDashboard.test.tsx" timestamp="2026-12-17T23:14:29.234Z" hostname="Christophers-MacBook-Air.local" tests="12" failures="0" errors="0" skipped="0" time="1.038284041">
+        <testcase classname="src/features/moderation/AdminDashboard.test.tsx" name="non-staff sees access denial without private rows" time="0.182256084">
+        </testcase>
+        <testcase classname="src/features/moderation/AdminDashboard.test.tsx" name="search and status filters are encoded; empty results have guidance" time="0.087928125">
+        </testcase>
+        <testcase classname="src/features/moderation/AdminDashboard.test.tsx" name="moderation requires confirmation and reason; sends expected state and CSRF" time="0.191801">
+        </testcase>
+        <testcase classname="src/features/moderation/AdminDashboard.test.tsx" name="cancel makes no change and administrator accounts are protected" time="0.125962125">
+        </testcase>
+        <testcase classname="src/features/moderation/AdminDashboard.test.tsx" name="table tab protects playing and occupied tables, permits reopen" time="0.138614584">
+        </testcase>
+        <testcase classname="src/features/moderation/AdminDashboard.test.tsx" name="stale changes explain the conflict and refresh the records" time="0.073674875">
+        </testcase>
+        <testcase classname="src/features/moderation/AdminDashboard.test.tsx" name="session loss clears private records" time="0.04922">
+        </testcase>
+        <testcase classname="src/features/moderation/AdminDashboard.test.tsx" name="late results from another tab cannot replace the current tab" time="0.055310625">
+        </testcase>
+        <testcase classname="src/features/moderation/AdminDashboard.test.tsx" name="network failures can be retried" time="0.0626465">
+        </testcase>
+        <testcase classname="src/features/moderation/AdminDashboard.test.tsx" name="audit displays actor, reason and transition as escaped text" time="0.039819">
+        </testcase>
+        <testcase classname="src/features/moderation/AdminDashboard.test.tsx" name="staff without model permissions sees no private tables" time="0.008687208">
+        </testcase>
+        <testcase classname="src/features/moderation/AdminDashboard.test.tsx" name="admin shortcut is tied to the currently signed-in account" time="0.009484708">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/features/profile/AdRewards.test.tsx" timestamp="2026-12-17T23:14:29.234Z" hostname="Christophers-MacBook-Air.local" tests="7" failures="0" errors="0" skipped="0" time="0.593385583">
+        <testcase classname="src/features/profile/AdRewards.test.tsx" name="uploaded image must load and viewing time must elapse before the wallet updates" time="0.319329667">
+        </testcase>
+        <testcase classname="src/features/profile/AdRewards.test.tsx" name="video only shows completion guidance and links to the advertiser" time="0.099054958">
+        </testcase>
+        <testcase classname="src/features/profile/AdRewards.test.tsx" name="exhausted limits block starts and empty catalogs explain availability" time="0.020280709">
+        </testcase>
+        <testcase classname="src/features/profile/AdRewards.test.tsx" name="broken media blocks the claim and players can return to the catalog" time="0.127057083">
+        </testcase>
+        <testcase classname="src/features/profile/AdRewards.test.tsx" name="lobby displays a single eligible offer without starting or loading a video" time="0.022938291">
+        </testcase>
+        <testcase classname="src/features/profile/AdRewards.test.tsx" name="lobby keeps the slot hidden when the catalog is empty or exhausted" time="0.002094">
+        </testcase>
+        <testcase classname="src/features/profile/AdRewards.test.tsx" name="a guest does not load ads or see an offer" time="0.000887292">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/features/profile/ManageAdsPage.test.tsx" timestamp="2026-12-17T23:14:29.235Z" hostname="Christophers-MacBook-Air.local" tests="6" failures="0" errors="0" skipped="0" time="0.723987583">
+        <testcase classname="src/features/profile/ManageAdsPage.test.tsx" name="admin creates a published ad with an actual file in the multipart request" time="0.202649875">
+        </testcase>
+        <testcase classname="src/features/profile/ManageAdsPage.test.tsx" name="admin can change the limit and unpublish an ad without replacing its media" time="0.154435416">
+        </testcase>
+        <testcase classname="src/features/profile/ManageAdsPage.test.tsx" name="a rejected upload shows the error and retains draft fields" time="0.106418083">
+        </testcase>
+        <testcase classname="src/features/profile/ManageAdsPage.test.tsx" name="direct URL denies access without exposing the editor" time="0.013779417">
+        </testcase>
+        <testcase classname="src/features/profile/ManageAdsPage.test.tsx" name="only an image asks for minimum viewing time" time="0.089644875">
+        </testcase>
+        <testcase classname="src/features/profile/ManageAdsPage.test.tsx" name="analytics are available and refresh in the ad editor" time="0.155710375">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/features/profile/ProfilePages.test.tsx" timestamp="2026-12-17T23:14:29.235Z" hostname="Christophers-MacBook-Air.local" tests="16" failures="0" errors="0" skipped="0" time="1.468682708">
+        <testcase classname="src/features/profile/ProfilePages.test.tsx" name="avatar upload uses multipart CSRF and updates account plus both shell avatars" time="0.41244725">
+        </testcase>
+        <testcase classname="src/features/profile/ProfilePages.test.tsx" name="rejects invalid avatar before upload" time="0.08196275">
+        </testcase>
+        <testcase classname="src/features/profile/ProfilePages.test.tsx" name="rejects invalid avatar before upload" time="0.09684075">
+        </testcase>
+        <testcase classname="src/features/profile/ProfilePages.test.tsx" name="avatar server error 400 preserves retry feedback" time="0.121761792">
+        </testcase>
+        <testcase classname="src/features/profile/ProfilePages.test.tsx" name="avatar server error 403 preserves retry feedback" time="0.108785583">
+        </testcase>
+        <testcase classname="src/features/profile/ProfilePages.test.tsx" name="avatar server error 500 preserves retry feedback" time="0.083830875">
+        </testcase>
+        <testcase classname="src/features/profile/ProfilePages.test.tsx" name="daily claim sends empty JSON and CSRF, updates displayed balance and disables repeats" time="0.091211875">
+        </testcase>
+        <testcase classname="src/features/profile/ProfilePages.test.tsx" name="existing account balance and already claimed reward persist on reload" time="0.060449917">
+        </testcase>
+        <testcase classname="src/features/profile/ProfilePages.test.tsx" name="daily error 403 does not invent a successful payout" time="0.0650055">
+        </testcase>
+        <testcase classname="src/features/profile/ProfilePages.test.tsx" name="daily error 409 does not invent a successful payout" time="0.098934375">
+        </testcase>
+        <testcase classname="src/features/profile/ProfilePages.test.tsx" name="daily error 503 does not invent a successful payout" time="0.064680166">
+        </testcase>
+        <testcase classname="src/features/profile/ProfilePages.test.tsx" name="duplicate clicks are blocked while a claim is pending" time="0.059572166">
+        </testcase>
+        <testcase classname="src/features/profile/ProfilePages.test.tsx" name="anonymous and guest views require a registered account" time="0.029739292">
+        </testcase>
+        <testcase classname="src/features/profile/ProfilePages.test.tsx" name="profile loading errors are retryable" time="0.074834542">
+        </testcase>
+        <testcase classname="src/features/profile/ProfilePages.test.tsx" name="midnight timer refreshes eligibility rather than granting client-side chips" time="0.009070667">
+        </testcase>
+        <testcase classname="src/features/profile/ProfilePages.test.tsx" name="switching accounts ignores an in-flight previous owner response" time="0.008189167">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/features/rules/RulesPage.test.tsx" timestamp="2026-12-17T23:14:29.236Z" hostname="Christophers-MacBook-Air.local" tests="4" failures="0" errors="0" skipped="0" time="0.809628084">
+        <testcase classname="src/features/rules/RulesPage.test.tsx" name="lists all ten hand rankings from strongest to weakest with readable cards" time="0.229662791">
+        </testcase>
+        <testcase classname="src/features/rules/RulesPage.test.tsx" name="every example hand has five distinct cards" time="0.000771042">
+        </testcase>
+        <testcase classname="src/features/rules/RulesPage.test.tsx" name="starts on Poker Basics and moves forward, back and to a chosen lesson" time="0.372020708">
+        </testcase>
+        <testcase classname="src/features/rules/RulesPage.test.tsx" name="the last lesson links to the lobby and restart returns to the first lesson" time="0.206225417">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/features/statistics/StatisticsPage.test.tsx" timestamp="2026-12-17T23:14:29.236Z" hostname="Christophers-MacBook-Air.local" tests="8" failures="0" errors="0" skipped="0" time="0.503563542">
+        <testcase classname="src/features/statistics/StatisticsPage.test.tsx" name="shows saved personal outcomes and defines win rate" time="0.277061709">
+        </testcase>
+        <testcase classname="src/features/statistics/StatisticsPage.test.tsx" name="empty state has zeros and no invented results or graphs" time="0.060948083">
+        </testcase>
+        <testcase classname="src/features/statistics/StatisticsPage.test.tsx" name="guest sees sign-in without reading private stats" time="0.005765042">
+        </testcase>
+        <testcase classname="src/features/statistics/StatisticsPage.test.tsx" name="identity loading hides account data" time="0.003243708">
+        </testcase>
+        <testcase classname="src/features/statistics/StatisticsPage.test.tsx" name="network failure offers retry and then displays records" time="0.066158333">
+        </testcase>
+        <testcase classname="src/features/statistics/StatisticsPage.test.tsx" name="manual refresh reads updated persisted counts" time="0.038377583">
+        </testcase>
+        <testcase classname="src/features/statistics/StatisticsPage.test.tsx" name="expired session hides previous data on refresh" time="0.028779167">
+        </testcase>
+        <testcase classname="src/features/statistics/StatisticsPage.test.tsx" name="late response from prior account cannot replace the new account data" time="0.022131708">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/features/tables/CreateTablePage.test.tsx" timestamp="2026-12-17T23:14:29.237Z" hostname="Christophers-MacBook-Air.local" tests="15" failures="0" errors="0" skipped="0" time="2.363808792">
+        <testcase classname="src/features/tables/CreateTablePage.test.tsx" name="creates with an optional name and seats the host at the saved buy-in" time="0.50480125">
+        </testcase>
+        <testcase classname="src/features/tables/CreateTablePage.test.tsx" name="preserves an optional custom name and the existing private endpoint" time="0.236607291">
+        </testcase>
+        <testcase classname="src/features/tables/CreateTablePage.test.tsx" name="shows the saved table and details if seating fails" time="0.133072042">
+        </testcase>
+        <testcase classname="src/features/tables/CreateTablePage.test.tsx" name="leaves a private table saved if the host declines the disclaimer" time="0.118493791">
+        </testcase>
+        <testcase classname="src/features/tables/CreateTablePage.test.tsx" name="reveals advanced settings when an optional override fails validation" time="0.077262042">
+        </testcase>
+        <testcase classname="src/features/tables/CreateTablePage.test.tsx" name="small blind and available bot seats stay synchronized with the setup" time="0.142954875">
+        </testcase>
+        <testcase classname="src/features/tables/CreateTablePage.test.tsx" name="anonymous users may configure but cannot submit" time="0.0931715">
+        </testcase>
+        <testcase classname="src/features/tables/CreateTablePage.test.tsx" name="session context loading disables creation and can be retried after failure" time="0.072913166">
+        </testcase>
+        <testcase classname="src/features/tables/CreateTablePage.test.tsx" name="handles server error 400 without losing form values" time="0.085295208">
+        </testcase>
+        <testcase classname="src/features/tables/CreateTablePage.test.tsx" name="handles server error 403 without losing form values" time="0.081353625">
+        </testcase>
+        <testcase classname="src/features/tables/CreateTablePage.test.tsx" name="handles server error 503 without losing form values" time="0.121914666">
+        </testcase>
+        <testcase classname="src/features/tables/CreateTablePage.test.tsx" name="network failure reports the error without retrying the create POST" time="0.060766125">
+        </testcase>
+        <testcase classname="src/features/tables/CreateTablePage.test.tsx" name="prevents duplicate creation while waiting for the response" time="0.282261416">
+        </testcase>
+        <testcase classname="src/features/tables/CreateTablePage.test.tsx" name="cancel returns home and Play Poker leads back to creation" time="0.284217">
+        </testcase>
+        <testcase classname="src/features/tables/CreateTablePage.test.tsx" name="missing table and unknown route have useful recovery screens" time="0.0674495">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/features/tables/GamePage.test.tsx" timestamp="2026-12-17T23:14:29.238Z" hostname="Christophers-MacBook-Air.local" tests="28" failures="0" errors="0" skipped="0" time="3.831545834">
+        <testcase classname="src/features/tables/GamePage.test.tsx" name="Buy Back In uses the offered buy-in and immediately updates the wallet and stack" time="0.269268625">
+        </testcase>
+        <testcase classname="src/features/tables/GamePage.test.tsx" name="Buy Back In displays a buy-in rejection under the betting controls" time="0.091487209">
+        </testcase>
+        <testcase classname="src/features/tables/GamePage.test.tsx" name="settled hands update the stack and refresh the wallet once despite repeated or stale snapshots" time="0.139525291">
+        </testcase>
+        <testcase classname="src/features/tables/GamePage.test.tsx" name="Leave After Hand queues a request and lets the player finish their turn" time="0.194959292">
+        </testcase>
+        <testcase classname="src/features/tables/GamePage.test.tsx" name="reloading the game can recover a completed cash-out without writing again" time="0.022622875">
+        </testcase>
+        <testcase classname="src/features/tables/GamePage.test.tsx" name="closing or navigating away from the game does not request a cash-out" time="0.021064084">
+        </testcase>
+        <testcase classname="src/features/tables/GamePage.test.tsx" name="shows the active game, identifies the viewer, and hides opponent cards" time="0.131944125">
+        </testcase>
+        <testcase classname="src/features/tables/GamePage.test.tsx" name="only the viewer gets YOUR TURN and opponents are identified by name" time="0.026359709">
+        </testcase>
+        <testcase classname="src/features/tables/GamePage.test.tsx" name="catches up every recorded action across a redeal and holds each seat label for two seconds" time="0.0694735">
+        </testcase>
+        <testcase classname="src/features/tables/GamePage.test.tsx" name="keeps the raise presets and offers only legal current-bet multiples" time="0.0707005">
+        </testcase>
+        <testcase classname="src/features/tables/GamePage.test.tsx" name="shows the server-evaluated best hand after the flop" time="0.015158666">
+        </testcase>
+        <testcase classname="src/features/tables/GamePage.test.tsx" name="explains that a player who joins mid-hand receives cards next hand" time="0.012868458">
+        </testcase>
+        <testcase classname="src/features/tables/GamePage.test.tsx" name="sends an action with its server turn and private CSRF token" time="0.024810791">
+        </testcase>
+        <testcase classname="src/features/tables/GamePage.test.tsx" name="refreshes the private game state when another player changes the game" time="0.036589916">
+        </testcase>
+        <testcase classname="src/features/tables/GamePage.test.tsx" name="failed table access explains that sign-in and a seat are required" time="0.015402125">
+        </testcase>
+        <testcase classname="src/features/tables/GamePage.test.tsx" name="losing the seat in another tab clears the private game after the socket closes" time="0.046864542">
+        </testcase>
+        <testcase classname="src/features/tables/GamePage.test.tsx" name="hints can be turned off without disabling moves and the choice survives a reload" time="0.074141917">
+        </testcase>
+        <testcase classname="src/features/tables/GamePage.test.tsx" name="live state replaces old hints and hides them when the other player acts" time="0.086535375">
+        </testcase>
+        <testcase classname="src/features/tables/GamePage.test.tsx" name="a short-stacked call hint explains the actual amount at stake" time="0.011258709">
+        </testcase>
+        <testcase classname="src/features/tables/GamePage.test.tsx" name="the toggle remains usable when browser storage is blocked" time="0.045601416">
+        </testcase>
+        <testcase classname="src/features/tables/GamePage.test.tsx" name="a single legal raise size is explained as one total" time="0.024608417">
+        </testcase>
+        <testcase classname="src/features/tables/GamePage.test.tsx" name="shows a sitting-out player and resumes only the viewer via CSRF-protected action" time="0.071955666">
+        </testcase>
+        <testcase classname="src/features/tables/GamePage.test.tsx" name="opponent sit-out appears through live updates without exposing their resume control" time="0.040580791">
+        </testcase>
+        <testcase classname="src/features/tables/GamePage.test.tsx" name="an expired client countdown only refreshes state while the server owns the timeout" time="2.044282167">
+        </testcase>
+        <testcase classname="src/features/tables/GamePage.test.tsx" name="shows only revealed cards and any river after a showdown" time="0.066447458">
+        </testcase>
+        <testcase classname="src/features/tables/GamePage.test.tsx" name="shows only revealed cards and any river after a river fold" time="0.056588208">
+        </testcase>
+        <testcase classname="src/features/tables/GamePage.test.tsx" name="shows only revealed cards and any river after a early fold" time="0.086858">
+        </testcase>
+        <testcase classname="src/features/tables/GamePage.test.tsx" name="keeps each revealed winner and the river in the previous result without replaying it" time="0.031613167">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/features/tables/PlayPokerPage.test.tsx" timestamp="2026-12-17T23:14:29.239Z" hostname="Christophers-MacBook-Air.local" tests="32" failures="0" errors="0" skipped="0" time="7.728755125">
+        <testcase classname="src/features/tables/PlayPokerPage.test.tsx" name="loads public database-shaped data and opens saved table details" time="0.95881025">
+        </testcase>
+        <testcase classname="src/features/tables/PlayPokerPage.test.tsx" name="search submits trimmed terms and filters/sort combine in URL requests" time="0.441719792">
+        </testcase>
+        <testcase classname="src/features/tables/PlayPokerPage.test.tsx" name="filter changes reset page and browser back restores previous filters" time="0.5249165">
+        </testcase>
+        <testcase classname="src/features/tables/PlayPokerPage.test.tsx" name="pagination preserves filters and updates the matching range" time="0.251181167">
+        </testcase>
+        <testcase classname="src/features/tables/PlayPokerPage.test.tsx" name="empty lobby invites creation without fake rows" time="0.169283625">
+        </testcase>
+        <testcase classname="src/features/tables/PlayPokerPage.test.tsx" name="no-match message and reset clear search, filters, sorting, and page" time="0.1130375">
+        </testcase>
+        <testcase classname="src/features/tables/PlayPokerPage.test.tsx" name="server error 400 is actionable and retryable" time="0.133356792">
+        </testcase>
+        <testcase classname="src/features/tables/PlayPokerPage.test.tsx" name="server error 404 is actionable and retryable" time="0.140081167">
+        </testcase>
+        <testcase classname="src/features/tables/PlayPokerPage.test.tsx" name="server error 503 is actionable and retryable" time="0.182246291">
+        </testcase>
+        <testcase classname="src/features/tables/PlayPokerPage.test.tsx" name="network failure can recover and manual refresh gets current occupancy" time="0.106010417">
+        </testcase>
+        <testcase classname="src/features/tables/PlayPokerPage.test.tsx" name="out-of-order responses cannot replace the latest search" time="0.250846166">
+        </testcase>
+        <testcase classname="src/features/tables/PlayPokerPage.test.tsx" name="full and playing statuses are distinct and filters show only implemented options" time="0.124424792">
+        </testcase>
+        <testcase classname="src/features/tables/PlayPokerPage.test.tsx" name="the confirmed buy-in updates the visible wallet while the profile refresh is pending" time="0.3938935">
+        </testcase>
+        <testcase classname="src/features/tables/PlayPokerPage.test.tsx" name="leaving a waiting game with 3 bots confirms 1400 wallet chips" time="0.320103916">
+        </testcase>
+        <testcase classname="src/features/tables/PlayPokerPage.test.tsx" name="leaving a waiting game with 0 bots confirms 600 wallet chips" time="0.382117583">
+        </testcase>
+        <testcase classname="src/features/tables/PlayPokerPage.test.tsx" name="leaving a waiting game with 3 bots confirms 0 wallet chips" time="0.222396791">
+        </testcase>
+        <testcase classname="src/features/tables/PlayPokerPage.test.tsx" name="Play Poker resumes the current game directly, without a buy-in or lobby lookup" time="0.070340167">
+        </testcase>
+        <testcase classname="src/features/tables/PlayPokerPage.test.tsx" name="Play Poker offers selection and creation when there is no current seat" time="0.14585825">
+        </testcase>
+        <testcase classname="src/features/tables/PlayPokerPage.test.tsx" name="Join &amp; Play reserves the server buy-in and opens the game with one press" time="0.27167175">
+        </testcase>
+        <testcase classname="src/features/tables/PlayPokerPage.test.tsx" name="Join &amp; Play opens an existing seat even when the table is full" time="0.217549334">
+        </testcase>
+        <testcase classname="src/features/tables/PlayPokerPage.test.tsx" name="a rejected buy-in stays in the lobby and shows the server error This table is full." time="0.1397825">
+        </testcase>
+        <testcase classname="src/features/tables/PlayPokerPage.test.tsx" name="a rejected buy-in stays in the lobby and shows the server error You need at least 1,000 chips to join this table." time="0.155135375">
+        </testcase>
+        <testcase classname="src/features/tables/PlayPokerPage.test.tsx" name="Join &amp; Play waits for disclaimer acceptance and cancellation leaves the wallet alone" time="0.326569209">
+        </testcase>
+        <testcase classname="src/features/tables/PlayPokerPage.test.tsx" name="anonymous players browse tables and are directed to sign in instead of writing seats" time="0.197870541">
+        </testcase>
+        <testcase classname="src/features/tables/PlayPokerPage.test.tsx" name="a disclaimer denial on the seat POST reopens the required confirmation" time="0.103281208">
+        </testcase>
+        <testcase classname="src/features/tables/PlayPokerPage.test.tsx" name="bot tables are labeled and the working lobby filter adds its query" time="0.208915875">
+        </testcase>
+        <testcase classname="src/features/tables/PlayPokerPage.test.tsx" name="creation appears in lobby through the new success link" time="0.1962915">
+        </testcase>
+        <testcase classname="src/features/tables/PlayPokerPage.test.tsx" name="minimum buy-in is sent to the server and reset with other filters" time="0.138753083">
+        </testcase>
+        <testcase classname="src/features/tables/PlayPokerPage.test.tsx" name="My Tables shows private invitations and keeps the public filters when switching" time="0.597385584">
+        </testcase>
+        <testcase classname="src/features/tables/PlayPokerPage.test.tsx" name="guests can open My Tables without fetching the private directory" time="0.055020958">
+        </testcase>
+        <testcase classname="src/features/tables/PlayPokerPage.test.tsx" name="old lobby bookmarks redirect to Play Poker and keep the filters" time="0.05595275">
+        </testcase>
+        <testcase classname="src/features/tables/PlayPokerPage.test.tsx" name="table browsing stays available when the current seat lookup fails" time="0.131781667">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/features/tables/PrivateAndSpectator.test.tsx" timestamp="2026-12-17T23:14:29.241Z" hostname="Christophers-MacBook-Air.local" tests="6" failures="0" errors="0" skipped="0" time="0.419227166">
+        <testcase classname="src/features/tables/PrivateAndSpectator.test.tsx" name="spectator displays only safe table state and performs GET requests" time="0.20812475">
+        </testcase>
+        <testcase classname="src/features/tables/PrivateAndSpectator.test.tsx" name="revoked spectator access clears previously visible private state" time="0.043931542">
+        </testcase>
+        <testcase classname="src/features/tables/PrivateAndSpectator.test.tsx" name="private list shows only returned invitations and offers retry" time="0.058819666">
+        </testcase>
+        <testcase classname="src/features/tables/PrivateAndSpectator.test.tsx" name="anonymous private list prompts sign-in without requesting account data" time="0.005992416">
+        </testcase>
+        <testcase classname="src/features/tables/PrivateAndSpectator.test.tsx" name="host invites an accepted friend using CSRF and can revoke them" time="0.098247791">
+        </testcase>
+        <testcase classname="src/features/tables/PrivateAndSpectator.test.tsx" name="invitee does not fetch host-only invitation controls" time="0.003217333">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/features/tables/SeatPanel.test.tsx" timestamp="2026-12-17T23:14:29.242Z" hostname="Christophers-MacBook-Air.local" tests="19" failures="0" errors="0" skipped="0" time="0.658528208">
+        <testcase classname="src/features/tables/SeatPanel.test.tsx" name="joins from details using the server buy-in and opens play directly" time="0.150703208">
+        </testcase>
+        <testcase classname="src/features/tables/SeatPanel.test.tsx" name="leaving from details keeps the displayed seat and wallet in sync" time="0.038515083">
+        </testcase>
+        <testcase classname="src/features/tables/SeatPanel.test.tsx" name="insufficient chips block joining and explain the threshold" time="0.015731542">
+        </testcase>
+        <testcase classname="src/features/tables/SeatPanel.test.tsx" name="tables with bots still require wallet chips to join" time="0.008656875">
+        </testcase>
+        <testcase classname="src/features/tables/SeatPanel.test.tsx" name="exact minimum balance allows requesting a seat" time="0.012839208">
+        </testcase>
+        <testcase classname="src/features/tables/SeatPanel.test.tsx" name="server rejection after a stale balance is visible and the seat refreshes automatically" time="0.041781208">
+        </testcase>
+        <testcase classname="src/features/tables/SeatPanel.test.tsx" name="guests get a sign-in link and no private request" time="0.003797541">
+        </testcase>
+        <testcase classname="src/features/tables/SeatPanel.test.tsx" name="account loading is shown without offering a join" time="0.009064291">
+        </testcase>
+        <testcase classname="src/features/tables/SeatPanel.test.tsx" name="failed status request can be retried" time="0.022373666">
+        </testcase>
+        <testcase classname="src/features/tables/SeatPanel.test.tsx" name="another funded table links to the current seat" time="0.014456791">
+        </testcase>
+        <testcase classname="src/features/tables/SeatPanel.test.tsx" name="full playing tables prevent joining" time="0.037945834">
+        </testcase>
+        <testcase classname="src/features/tables/SeatPanel.test.tsx" name="players can join a playing table for its next hand" time="0.010542042">
+        </testcase>
+        <testcase classname="src/features/tables/SeatPanel.test.tsx" name="seated players cannot leave a playing table" time="0.014457875">
+        </testcase>
+        <testcase classname="src/features/tables/SeatPanel.test.tsx" name="a folded player can leave during another active hand" time="0.017334292">
+        </testcase>
+        <testcase classname="src/features/tables/SeatPanel.test.tsx" name="a seat taken in another tab is discovered automatically on focus" time="0.033557375">
+        </testcase>
+        <testcase classname="src/features/tables/SeatPanel.test.tsx" name="S3: joining a playing table saves disclaimer acceptance before buying in" time="0.107996042">
+        </testcase>
+        <testcase classname="src/features/tables/SeatPanel.test.tsx" name="S3: closing the disclaimer does not join" time="0.047577333">
+        </testcase>
+        <testcase classname="src/features/tables/SeatPanel.test.tsx" name="S3: a server disclaimer refusal opens the dialog instead of an error" time="0.013663834">
+        </testcase>
+        <testcase classname="src/features/tables/SeatPanel.test.tsx" name="S3: a failed acceptance shows an error and keeps the dialog open" time="0.054904458">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/features/tables/validation.test.ts" timestamp="2026-12-17T23:14:29.243Z" hostname="Christophers-MacBook-Air.local" tests="15" failures="0" errors="0" skipped="0" time="0.04162925">
+        <testcase classname="src/features/tables/validation.test.ts" name="accepts an optional table name &quot;&quot;" time="0.00523475">
+        </testcase>
+        <testcase classname="src/features/tables/validation.test.ts" name="accepts an optional table name &quot;   &quot;" time="0.000124625">
+        </testcase>
+        <testcase classname="src/features/tables/validation.test.ts" name="accepts 2 seats with valid chip settings" time="0.000175208">
+        </testcase>
+        <testcase classname="src/features/tables/validation.test.ts" name="accepts 4 seats with valid chip settings" time="0.000056041">
+        </testcase>
+        <testcase classname="src/features/tables/validation.test.ts" name="accepts 6 seats with valid chip settings" time="0.000046834">
+        </testcase>
+        <testcase classname="src/features/tables/validation.test.ts" name="accepts 8 seats with valid chip settings" time="0.000043709">
+        </testcase>
+        <testcase classname="src/features/tables/validation.test.ts" name="accepts 9 seats with valid chip settings" time="0.000042708">
+        </testcase>
+        <testcase classname="src/features/tables/validation.test.ts" name="rejects invalid chip value 0" time="0.033070959">
+        </testcase>
+        <testcase classname="src/features/tables/validation.test.ts" name="rejects invalid chip value -1" time="0.000198875">
+        </testcase>
+        <testcase classname="src/features/tables/validation.test.ts" name="rejects invalid chip value 0.5" time="0.00008175">
+        </testcase>
+        <testcase classname="src/features/tables/validation.test.ts" name="rejects invalid chip value NaN" time="0.00006725">
+        </testcase>
+        <testcase classname="src/features/tables/validation.test.ts" name="rejects invalid chip value Infinity" time="0.000063">
+        </testcase>
+        <testcase classname="src/features/tables/validation.test.ts" name="rejects invalid chip value 2147483648" time="0.000064">
+        </testcase>
+        <testcase classname="src/features/tables/validation.test.ts" name="rejects invalid seat counts, long names and unaffordable starting stacks" time="0.000511875">
+        </testcase>
+        <testcase classname="src/features/tables/validation.test.ts" name="rejects bot counts that consume every seat and unknown difficulties" time="0.000188917">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/features/themes/themeAchievement.test.tsx" timestamp="2026-12-17T23:14:29.244Z" hostname="Christophers-MacBook-Air.local" tests="6" failures="0" errors="0" skipped="0" time="0.25676175">
+        <testcase classname="src/features/themes/themeAchievement.test.tsx" name="explicit theme change persists with CSRF, without a trophy announcement" time="0.057444209">
+        </testcase>
+        <testcase classname="src/features/themes/themeAchievement.test.tsx" name="anonymous themes remain local and cannot claim an achievement" time="0.007767">
+        </testcase>
+        <testcase classname="src/features/themes/themeAchievement.test.tsx" name="unchanged theme does not submit an action" time="0.002796875">
+        </testcase>
+        <testcase classname="src/features/themes/themeAchievement.test.tsx" name="failed account update preserves the browser theme and reports failure" time="0.162546541">
+        </testcase>
+        <testcase classname="src/features/themes/themeAchievement.test.tsx" name="fetches a CSRF token when the profile is still loading" time="0.018871417">
+        </testcase>
+        <testcase classname="src/features/themes/themeAchievement.test.tsx" name="waits for account identity before accepting theme changes" time="0.005672875">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/features/themes/themes.test.tsx" timestamp="2026-12-17T23:14:29.244Z" hostname="Christophers-MacBook-Air.local" tests="11" failures="0" errors="0" skipped="0" time="0.608570791">
+        <testcase classname="src/features/themes/themes.test.tsx" name="defaults to dark and initializes the document before React renders" time="0.182864">
+        </testcase>
+        <testcase classname="src/features/themes/themes.test.tsx" name="restores saved dark on a new mount" time="0.017228708">
+        </testcase>
+        <testcase classname="src/features/themes/themes.test.tsx" name="restores saved light on a new mount" time="0.007615">
+        </testcase>
+        <testcase classname="src/features/themes/themes.test.tsx" name="falls back for invalid saved value invalid" time="0.0013375">
+        </testcase>
+        <testcase classname="src/features/themes/themes.test.tsx" name="falls back for invalid saved value LIGHT" time="0.000398042">
+        </testcase>
+        <testcase classname="src/features/themes/themes.test.tsx" name="falls back for invalid saved value " time="0.000359084">
+        </testcase>
+        <testcase classname="src/features/themes/themes.test.tsx" name="switches both ways and restores the saved selection after remounting" time="0.012446167">
+        </testcase>
+        <testcase classname="src/features/themes/themes.test.tsx" name="unreadable storage does not prevent startup" time="0.0089525">
+        </testcase>
+        <testcase classname="src/features/themes/themes.test.tsx" name="changes the current theme and explains failed persistence, then recovers" time="0.02896525">
+        </testcase>
+        <testcase classname="src/features/themes/themes.test.tsx" name="keeps browser preference across navigation for host null" time="0.172231">
+        </testcase>
+        <testcase classname="src/features/themes/themes.test.tsx" name="keeps browser preference across navigation for host {&quot;id&quot;:7,&quot;username&quot;:&quot;Kelechi&quot;}" time="0.175159">
         </testcase>
     </testsuite>
 </testsuites>
