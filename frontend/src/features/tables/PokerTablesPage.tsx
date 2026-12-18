@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import { ApiError } from '../../api/client'
 import { AdRewards } from '../profile/AdRewards'
-import { listTables } from './api'
+import { listTables, TABLE_LIST_POLL_MS } from './api'
 import { LobbyTableList } from './LobbyTableList'
 import { PrivateTablesPage } from './PrivateTablesPage'
 import type { CashOutResult, TableList } from './types'
@@ -60,18 +60,29 @@ function PublicGames({ accountId }: { accountId?: number | null }) {
 
   useEffect(() => {
     let active = true
-    listTables(query).then(value => {
-      if (active) setResponse({ key: requestKey, data: value })
-    }).catch(cause => {
-      if (!active) return
-      let error = 'We could not load public tables. Please try again.'
-      if (cause instanceof ApiError && cause.status === 400)
-        error = 'Some table filters are invalid. Reset filters to continue.'
-      if (cause instanceof ApiError && cause.status === 404)
-        error = 'This results page is no longer available. Reset filters to return to the first page.'
-      setResponse({ key: requestKey, error })
-    })
-    return () => { active = false }
+    let loaded = false
+    let timer: number | undefined
+    const load = async () => {
+      try {
+        const value = await listTables(query)
+        if (!active) return
+        loaded = true
+        setResponse({ key: requestKey, data: value })
+      } catch (cause) {
+        if (!active) return
+        let error = 'We could not load public tables. Please try again.'
+        if (cause instanceof ApiError && cause.status === 400)
+          error = 'Some table filters are invalid. Reset filters to continue.'
+        else if (cause instanceof ApiError && cause.status === 404)
+          error = 'This results page is no longer available. Reset filters to return to the first page.'
+        else if (loaded) return
+        setResponse({ key: requestKey, error })
+      } finally {
+        if (active) timer = window.setTimeout(load, TABLE_LIST_POLL_MS)
+      }
+    }
+    void load()
+    return () => { active = false; window.clearTimeout(timer) }
   }, [query, requestKey])
 
   function updateFilter(name: string, value: string) {

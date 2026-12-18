@@ -5,6 +5,7 @@ import { afterEach, expect, test, vi } from 'vitest'
 import { SpectatorPage } from './SpectatorPage'
 import { PrivateTablesPage } from './PrivateTablesPage'
 import { InvitationPanel } from './InvitationPanel'
+import { TABLE_LIST_POLL_MS } from './api'
 import { ProfileContext } from '../profile/context'
 import type { PokerTable } from './types'
 
@@ -16,7 +17,7 @@ const table: PokerTable = {
   player_count: 1, created_at: '', last_activity_at: '',
 }
 const profile = { registered: true, loading: false, error: '', profile: null, token: '', refresh: vi.fn(), update: vi.fn() }
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers() })
 
 /** Mount spectator route with a stable table ID. */
 function watch() {
@@ -51,6 +52,18 @@ test('private list shows only returned invitations and offers retry', async () =
   await screen.findByRole('alert')
   fireEvent.click(screen.getByRole('button', { name: 'Refresh private tables' }))
   expect(await screen.findByRole('link', { name: 'Crew' })).toHaveAttribute('href', '/tables/1')
+})
+
+test('the private list drops an expired table on its next refresh', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  let expired = false
+  vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(response({ results: expired ? [] : [table] }))))
+  render(<MemoryRouter><ProfileContext.Provider value={profile}><PrivateTablesPage /></ProfileContext.Provider></MemoryRouter>)
+  expect(await screen.findByRole('link', { name: 'Crew' })).toBeVisible()
+
+  expired = true
+  await act(async () => { await vi.advanceTimersByTimeAsync(TABLE_LIST_POLL_MS) })
+  expect(screen.queryByRole('link', { name: 'Crew' })).not.toBeInTheDocument()
 })
 
 test('anonymous private list prompts sign-in without requesting account data', async () => {

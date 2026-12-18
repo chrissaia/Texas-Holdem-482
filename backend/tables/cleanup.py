@@ -35,7 +35,7 @@ def cleanup_minutes():
     return minutes
 
 
-def _cutoff(now):
+def inactivity_cutoff(now=None):
     return (now if now is not None else timezone.now()) - timedelta(minutes=cleanup_minutes())
 
 
@@ -125,7 +125,7 @@ def cleanup_tables(*, actor, table_ids, now=None):
     """Retire selected public tables and audit them in one admin transaction."""
     if not can_cleanup(actor):
         raise PermissionDenied("Administrator table-delete permission is required.")
-    cutoff = _cutoff(now)
+    cutoff = inactivity_cutoff(now)
     selected_ids = set(table_ids)
     tables = PokerTable.objects.filter(pk__in=selected_ids, is_public=True).order_by("pk").select_for_update()
     return _summarize(
@@ -144,7 +144,7 @@ def _sweep_table(table_id, cutoff):
 
 def sweep_inactive_tables(*, now=None):
     """Retire stale public or private tables without blocking active writers."""
-    cutoff = _cutoff(now)
+    cutoff = inactivity_cutoff(now)
     human_seats = TableSeat.objects.filter(table_id=OuterRef("pk"), user__is_bot=False)
     invitations = TableInvitation.objects.filter(table_id=OuterRef("pk"))
     candidates = PokerTable.objects.filter(

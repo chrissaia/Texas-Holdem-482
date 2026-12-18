@@ -99,7 +99,7 @@ without table-delete permission cannot invoke the cleanup service.
 
 The `cleanup-worker` service runs `python manage.py cleanup_poker_tables` every
 30 seconds. The inactivity threshold is `TABLE_CLEANUP_INACTIVITY_MINUTES`
-and defaults to five minutes. Scheduled cleanup considers waiting public or
+and defaults to two minutes. Scheduled cleanup considers waiting public or
 private tables strictly older than the cutoff. The manual action still works
 only on selected public tables.
 
@@ -112,17 +112,19 @@ Tables with completed hands, cash-out receipts, or chat history are closed and
 hidden from the lobby, preserving those records. Eligible tables without
 history are deleted.
 
+Public Games and My Tables fetch updates every ten seconds. Their lists hide
+waiting tables older than the threshold, including abandoned tables with a
+funded seat. Active hands and private invitations remain visible to authorized
+players. Funded seats remain accessible from Play Poker for resuming or cashing out.
+
 Human seating changes, valid game actions, and resuming play refresh activity.
 Browsing, bot moves, and automatic timeout actions do not refresh it. A
 scheduled cash-out refreshes activity when the seat is released. A busy table is
 skipped for that sweep and can be reconsidered on a later one.
 
-Each deletion has a Django admin LogEntry containing the actor, table ID/name,
-and cleanup cutoff. Auditing and deletion commit or roll back together. Cleanup
-reports deleted/skipped counts, is repeat-safe, and is reflected in the next
-lobby API fetch. This is manual cleanup, not a scheduled job or a new public API.
-No table/user schema changes were introduced. Kelechi approved these defaults
-for implementation; teammate review and professor acceptance remain pending.
+Each manual retirement records a Django admin LogEntry with the actor, table ID,
+name, and cleanup cutoff. The audit and retirement commit or roll back together.
+Both paths are safe to rerun. Teammate review and professor acceptance remain pending.
 ## Ownership
 
 - Chris: tables, lobby, table fixtures, API contracts, creation/browsing tests.

@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { request } from '../../api/client'
 import { useProfile } from '../profile/context'
+import { TABLE_LIST_POLL_MS } from './api'
 import { LobbyTableList } from './LobbyTableList'
 import type { PokerTable } from './types'
 import { useTableJoin } from './useTableJoin'
@@ -17,10 +18,21 @@ export function PrivateTablesPage() {
   useEffect(() => {
     if (!registered || loading) return
     let active = true
-    request<{ results: PokerTable[] }>('/api/tables/private/')
-      .then(value => { if (active) setTables(value.results) })
-      .catch(() => { if (active) setError('We could not load your private tables.') })
-    return () => { active = false }
+    let timer: number | undefined
+    const load = async () => {
+      try {
+        const { results } = await request<{ results: PokerTable[] }>('/api/tables/private/')
+        if (!active) return
+        setTables(results)
+        setError('')
+      } catch {
+        if (active) setError('We could not load your private tables.')
+      } finally {
+        if (active) timer = window.setTimeout(load, TABLE_LIST_POLL_MS)
+      }
+    }
+    void load()
+    return () => { active = false; window.clearTimeout(timer) }
   }, [registered, loading, attempt])
   return (
     <section className="panel lobby-browser" aria-labelledby="private-games-title">

@@ -14,7 +14,7 @@ from rest_framework.generics import ListCreateAPIView, RetrieveAPIView
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
-from .access import visible_tables
+from .access import listed_tables, visible_tables
 from .models import PokerTable
 from .permissions import CanHostTable, can_host
 from .serializers import TableListQuerySerializer, TableSerializer
@@ -22,6 +22,7 @@ from .pagination import TablePagination
 from .bot_players import create_bot_seats
 
 
+@method_decorator(never_cache, name="dispatch")
 class TableListCreateView(ListCreateAPIView):
     """List public active tables or create a table owned by the authenticated host."""
     serializer_class = TableSerializer
@@ -37,7 +38,7 @@ class TableListCreateView(ListCreateAPIView):
         params = TableListQuerySerializer(data=self.request.query_params)
         params.is_valid(raise_exception=True)
         filters = params.validated_data
-        tables = PokerTable.objects.filter(is_public=True, legacy_practice=False).exclude(status="closed")
+        tables = listed_tables(PokerTable.objects.filter(is_public=True))
         # These totals describe the whole public lobby, independent of filters/pages.
         self.lobby_totals = tables.aggregate(
             total_tables=Count("pk"), total_players=Coalesce(Sum("player_count"), 0)

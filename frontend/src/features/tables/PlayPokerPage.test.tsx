@@ -3,6 +3,7 @@
  * Exercises observable behavior and isolates API or browser dependencies.
  */
 import {
+  act,
   fireEvent,
   render,
   screen,
@@ -13,6 +14,7 @@ import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom'
 import { afterEach, expect, test, vi } from 'vitest'
 import { stubFetch } from '../../test/fetch'
 import { AppRoutes } from '../../App'
+import { TABLE_LIST_POLL_MS } from './api'
 
 // Background rewards are tested separately; keep table API fixtures scoped here.
 vi.mock('../achievements/RewardNotifications', () => ({ RewardNotifications: () => null }))
@@ -132,7 +134,7 @@ async function clickJoinButton() {
   fireEvent.click(button)
 }
 
-afterEach(/* Restore test isolation after the preceding scenario. */ () => vi.unstubAllGlobals())
+afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers() })
 
 test('loads public database-shaped data and opens saved table details', /* Verify loads public database-shaped data and opens saved table details. */ async () => {
   setup(/* Handle the setup callback using the current operation's state. */ (url) =>
@@ -314,6 +316,19 @@ test('network failure can recover and manual refresh gets current occupancy', /*
   expect(await screen.findByText('4 / 6')).toBeVisible()
   fireEvent.click(screen.getByRole('button', { name: 'Refresh tables' }))
   expect(await screen.findByText('5 / 6')).toBeVisible()
+})
+
+test('an expired bot table disappears from an open lobby automatically', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  let expired = false
+  const botTable: PokerTable = { ...blue, id: 13, name: 'Bot practice', bot_count: 1 }
+  setup(() => respond(results(expired ? [blue] : [blue, botTable])))
+  expect(await screen.findByRole('link', { name: 'Bot practice' })).toBeVisible()
+
+  expired = true
+  await act(async () => { await vi.advanceTimersByTimeAsync(TABLE_LIST_POLL_MS) })
+  expect(screen.queryByRole('link', { name: 'Bot practice' })).not.toBeInTheDocument()
+  expect(screen.getByRole('link', { name: 'Blue Hour' })).toBeVisible()
 })
 
 test('out-of-order responses cannot replace the latest search', /* Verify out-of-order responses cannot replace the latest search. */ async () => {
