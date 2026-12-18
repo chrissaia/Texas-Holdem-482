@@ -1,3 +1,5 @@
 # Purpose: Git file handling, including binary treatment for PDF artifacts.
 # PDF artifacts must not be treated as mergeable text.
 *.pdf binary
+# Keep the Render web launcher runnable after Windows checkouts.
+backend/config/start_render_web.sh text eol=lf

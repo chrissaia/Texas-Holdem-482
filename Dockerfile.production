@@ -21,4 +21,4 @@ RUN mv frontend_dist/index.html frontend_index.html \
 ENV DJANGO_PRODUCTION=true
 USER 10001:10001
 EXPOSE 10000
-CMD ["sh", "-c", "exec python -m daphne -b 0.0.0.0 -p \"${PORT:-10000}\" config.asgi:application"]
+CMD ["sh", "config/start_render_web.sh"]

@@ -33,6 +33,10 @@ def main():
         [sys.executable, "manage.py", "migrate", "--noinput"],
         check=True,
     )
+    subprocess.run(
+        [sys.executable, "manage.py", "bootstrap_admin"],
+        check=True,
+    )
 
     commands = [
         [sys.executable, "manage.py", "watch_poker_turns"],
