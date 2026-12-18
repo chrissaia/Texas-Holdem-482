@@ -47,6 +47,33 @@ the Free web service spins down or restarts. It is a best-effort demo setup, not
 the recommended production deployment. The Blueprint's separate turn worker
 remains the reliable option.
 
+## Admin setup without Render Shell
+
+If an administrator cannot use Render Shell, register the intended account through
+the deployed app first. In the **web service's Environment** settings, set
+`BOOTSTRAP_ADMIN_USERNAME` to that account's exact username (including case).
+This grants full Django staff/superuser access to that existing account; verify
+that the account belongs to the intended administrator before configuring it.
+No password is set or changed, and no account is created.
+
+Deploy the commit containing this setup command. Both the default production web
+startup and `python config/start_render_free_web.py` run it before serving traffic.
+Workers and local Compose startup do not run it. If a custom Docker Command
+bypasses these scripts, use `sh config/start_render_web.sh` for the standard web
+service, or retain `python config/start_render_free_web.py` for the Free demo.
+The standard service still needs its existing pre-deploy migration command.
+
+Look for `Admin bootstrap complete` in web-service logs. Sign out and back in,
+then open `/moderation`. Remove `BOOTSTRAP_ADMIN_USERNAME` from the web service
+and apply the environment change after verifying access. The database retains
+the permissions. Unset/blank configuration does nothing, and repeating the
+command for the same account is safe. A missing, inactive, bot, or unusable-password
+account stops startup with an explanation; fix the username or remove the variable
+and redeploy to recover. Do not enable it on a shared environment group.
+
+The repository Blueprint disables automatic code deploys. Check the actual web
+service's auto-deploy setting and branch in Render; use **Manual Deploy** if needed.
+
 ## Configuration
 
 | Variable | Where it comes from |
